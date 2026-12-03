@@ -1,0 +1,436 @@
+package com.family.guard.child.ui.onboarding
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringArrayResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.family.guard.R
+import com.family.guard.child.engine.PermissionChecker
+import com.family.guard.ui.components.ErrorState
+import com.family.guard.ui.components.GuardTopBar
+import com.family.guard.ui.components.LoadingState
+
+@Composable
+fun OnboardingScreen(
+    onDone: () -> Unit,
+    onOpenSetup: () -> Unit,
+    viewModel: OnboardingViewModel = viewModel(factory = OnboardingViewModel.factory()),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val grades = stringArrayResource(R.array.grade_names)
+
+    LifecycleResumeEffect(Unit) {
+        viewModel.refreshPermissions()
+        onPauseOrDispose { }
+    }
+
+    Scaffold(
+        topBar = { GuardTopBar(title = stringResource(R.string.onboard_title)) },
+    ) { padding ->
+        when (val current = state) {
+            is OnboardingUiState.Loading -> LoadingState(Modifier.padding(padding))
+            is OnboardingUiState.Empty -> LoadingState(Modifier.padding(padding))
+            is OnboardingUiState.Error -> ErrorState(
+                message = current.message,
+                onRetry = { viewModel.refreshPermissions() },
+                modifier = Modifier.padding(padding),
+            )
+            is OnboardingUiState.Content -> Surface(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                color = MaterialTheme.colorScheme.background,
+            ) {
+                Column(Modifier.fillMaxSize()) {
+                    StepIndicator(current.step)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp),
+                    ) {
+                        when (current.step) {
+                            0 -> ModeStep(
+                                state = current,
+                                onRefresh = viewModel::refreshPermissions,
+                                onOpenSetup = onOpenSetup,
+                            )
+                            1 -> ChildInfoStep(
+                                state = current,
+                                grades = grades,
+                                onName = viewModel::onNameChange,
+                                onAge = viewModel::onAgeChange,
+                                onGrade = viewModel::onGradeChange,
+                            )
+                            else -> PairStep(
+                                state = current,
+                                onServer = viewModel::onServerChange,
+                                onCode = viewModel::onCodeChange,
+                                onDeviceName = viewModel::onDeviceNameChange,
+                            )
+                        }
+                    }
+
+                    current.error?.let { code ->
+                        Text(
+                            text = errorText(code),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        if (current.step > 0) {
+                            OutlinedButton(
+                                onClick = { viewModel.setStep(current.step - 1) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(52.dp),
+                            ) {
+                                Text(stringResource(R.string.onboard_prev))
+                            }
+                        }
+                        Button(
+                            onClick = {
+                                when (current.step) {
+                                    0 -> viewModel.setStep(1)
+                                    1 -> {
+                                        val error = viewModel.validateChildInfo()
+                                        if (error == null) {
+                                            viewModel.setStep(2)
+                                        } else {
+                                            viewModel.showError(error)
+                                        }
+                                    }
+                                    else -> viewModel.submit(onDone)
+                                }
+                            },
+                            enabled = !current.submitting,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(52.dp),
+                        ) {
+                            if (current.submitting) {
+                                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                            } else {
+                                Text(
+                                    if (current.step == 2) stringResource(R.string.onboard_finish)
+                                    else stringResource(R.string.onboard_next)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StepIndicator(step: Int) {
+    val labels = listOf(
+        stringResource(R.string.onboard_step1),
+        stringResource(R.string.onboard_step2),
+        stringResource(R.string.onboard_step3),
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        labels.forEachIndexed { index, label ->
+            val active = index <= step
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .then(
+                        Modifier.padding(0.dp),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = if (active) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.size(24.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = (index + 1).toString(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (active) MaterialTheme.colorScheme.onPrimary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (active) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 6.dp, end = 10.dp),
+            )
+            if (index < labels.lastIndex) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(1.dp)
+                        .padding(horizontal = 2.dp),
+                ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {}
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModeStep(
+    state: OnboardingUiState.Content,
+    onRefresh: () -> Unit,
+    onOpenSetup: () -> Unit,
+) {
+    val context = LocalContext.current
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            text = stringResource(R.string.onboard_subtitle),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+        ) {
+            Column(Modifier.padding(16.dp)) {
+                Text(
+                    text = stringResource(R.string.child_status_mode) + " · " + state.modeLabel,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = stringResource(R.string.onboard_mode_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+
+        PermissionLine(
+            title = stringResource(R.string.perm_usage_title),
+            granted = state.usageAccess,
+            onClick = { PermissionChecker.openUsageAccess(context) },
+        )
+        PermissionLine(
+            title = stringResource(R.string.perm_accessibility_title),
+            granted = state.accessibility,
+            onClick = { PermissionChecker.openAccessibility(context) },
+        )
+        PermissionLine(
+            title = stringResource(R.string.perm_admin_title),
+            granted = state.admin,
+            onClick = { PermissionChecker.openAdmin(context) },
+        )
+        PermissionLine(
+            title = stringResource(R.string.perm_overlay_title),
+            granted = state.overlay,
+            onClick = { PermissionChecker.openOverlay(context) },
+        )
+        PermissionLine(
+            title = stringResource(R.string.perm_battery_title),
+            granted = state.battery,
+            onClick = { PermissionChecker.openBatterySettings(context) },
+        )
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onRefresh) {
+                Text(stringResource(R.string.action_refresh))
+            }
+            OutlinedButton(onClick = onOpenSetup) {
+                Text(stringResource(R.string.onboard_open_permissions))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermissionLine(title: String, granted: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text = title, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Text(
+            text = if (granted) stringResource(R.string.perm_granted) else stringResource(R.string.perm_denied),
+            style = MaterialTheme.typography.labelSmall,
+            color = if (granted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+        )
+        Spacer(Modifier.size(8.dp))
+        TextButton(onClick = onClick) {
+            Text(stringResource(R.string.perm_open_settings))
+        }
+    }
+}
+
+@Composable
+private fun ChildInfoStep(
+    state: OnboardingUiState.Content,
+    grades: Array<String>,
+    onName: (String) -> Unit,
+    onAge: (String) -> Unit,
+    onGrade: (Int) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            text = stringResource(R.string.onboard_network_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedTextField(
+            value = state.name,
+            onValueChange = onName,
+            label = { Text(stringResource(R.string.onboard_name)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = state.age,
+            onValueChange = onAge,
+            label = { Text(stringResource(R.string.onboard_age)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Number,
+                imeAction = ImeAction.Done,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Text(text = stringResource(R.string.onboard_grade), style = MaterialTheme.typography.bodyMedium)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(grades.size) { index ->
+                val grade = index + 1
+                FilterChip(
+                    selected = state.grade == grade,
+                    onClick = { onGrade(grade) },
+                    label = { Text(grades[index]) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PairStep(
+    state: OnboardingUiState.Content,
+    onServer: (String) -> Unit,
+    onCode: (String) -> Unit,
+    onDeviceName: (String) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (state.paired) {
+            Text(
+                text = stringResource(R.string.child_status_paired),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                text = stringResource(R.string.onboard_network_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            return@Column
+        }
+        Text(
+            text = stringResource(R.string.onboard_pair_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedTextField(
+            value = state.server,
+            onValueChange = onServer,
+            label = { Text(stringResource(R.string.child_pair_server)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Uri,
+                imeAction = ImeAction.Next,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = state.code,
+            onValueChange = onCode,
+            label = { Text(stringResource(R.string.child_pair_code)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.NumberPassword,
+                imeAction = ImeAction.Next,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = state.deviceName,
+            onValueChange = onDeviceName,
+            label = { Text(stringResource(R.string.child_pair_name)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun errorText(code: String): String = when (code) {
+    "name" -> stringResource(R.string.onboard_invalid_name)
+    "age" -> stringResource(R.string.onboard_invalid_age)
+    "grade" -> stringResource(R.string.onboard_invalid_grade)
+    "code" -> stringResource(R.string.onboard_failed)
+    else -> stringResource(R.string.onboard_failed)
+}

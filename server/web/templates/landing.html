@@ -1,0 +1,147 @@
+{{template "head" .}}
+<header class="border-b border-slate-200/70 bg-white/70 backdrop-blur dark:border-slate-800 dark:bg-slate-950/70">
+  <div class="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
+    <a href="/" class="flex items-center gap-2 font-semibold">
+      <span class="grid size-9 place-items-center rounded-xl bg-indigo-600 text-sm text-white">守</span>
+      <span>{{.Site}}</span>
+    </a>
+    <div class="flex items-center gap-2 text-sm">
+      <a href="/login" class="rounded-xl px-4 py-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">登录</a>
+      <a href="{{if .Installed}}/console{{else}}/setup{{end}}" class="rounded-xl bg-indigo-600 px-4 py-2 font-medium text-white hover:bg-indigo-500">
+        {{if .Installed}}打开控制台{{else}}开始安装{{end}}
+      </a>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="mx-auto max-w-6xl px-4 py-16 sm:py-24">
+    <div class="grid items-center gap-12 lg:grid-cols-2">
+      <div>
+        <span class="inline-flex items-center gap-2 rounded-full bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-300">
+          本地部署 · 无需云服务 · 断网也能管
+        </span>
+        <h1 class="mt-5 text-4xl font-semibold leading-tight sm:text-5xl">
+          孩子的手机时间，<br class="hidden sm:block">你来定规则
+        </h1>
+        <p class="mt-5 max-w-xl text-base text-slate-600 dark:text-slate-300">
+          安装孩子端即可限制应用安装与卸载、按应用设置每日时长、到点自动拦截；
+          休息时段只放行学习类应用，孩子答对题目还能申请几分钟继续玩。
+        </p>
+        <div class="mt-8 flex flex-wrap gap-3">
+          <a href="{{if .Installed}}/login{{else}}/setup{{end}}" class="rounded-xl bg-indigo-600 px-6 py-3 text-sm font-medium text-white hover:bg-indigo-500">
+            {{if .Installed}}家长登录{{else}}立即部署{{end}}
+          </a>
+          <a href="#how" class="rounded-xl border border-slate-200 px-6 py-3 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-900">看看怎么用</a>
+        </div>
+        <dl class="mt-10 grid max-w-lg grid-cols-3 gap-4 text-center">
+          <div class="rounded-2xl border border-slate-200 p-4 dark:border-slate-800">
+            <dt class="text-2xl font-semibold">3</dt>
+            <dd class="mt-1 text-xs text-slate-500 dark:text-slate-400">管控模式</dd>
+          </div>
+          <div class="rounded-2xl border border-slate-200 p-4 dark:border-slate-800">
+            <dt class="text-2xl font-semibold">0</dt>
+            <dd class="mt-1 text-xs text-slate-500 dark:text-slate-400">云端依赖</dd>
+          </div>
+          <div class="rounded-2xl border border-slate-200 p-4 dark:border-slate-800">
+            <dt class="text-2xl font-semibold">10+</dt>
+            <dd class="mt-1 text-xs text-slate-500 dark:text-slate-400">支持 Android</dd>
+          </div>
+        </dl>
+      </div>
+
+      <div class="relative mx-auto w-full max-w-sm">
+        <div class="absolute -inset-6 rounded-[2.5rem] bg-gradient-to-br from-indigo-200/60 to-teal-200/50 blur-2xl dark:from-indigo-900/40 dark:to-teal-900/30"></div>
+        <div class="relative rounded-[2.25rem] border border-slate-200 bg-white p-5 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+          <div class="mx-auto mb-4 h-1.5 w-16 rounded-full bg-slate-200 dark:bg-slate-700"></div>
+          <p class="text-xs text-slate-500 dark:text-slate-400">今日可用</p>
+          <p class="mt-1 text-3xl font-semibold">42 分钟</p>
+          <div class="mt-3 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+            <div class="h-full w-2/3 rounded-full bg-indigo-500"></div>
+          </div>
+          <div class="mt-5 space-y-3">
+            <div class="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2.5 text-sm dark:bg-slate-800/60">
+              <span>王者荣耀</span><span class="text-xs text-slate-500">18 / 30 分</span>
+            </div>
+            <div class="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2.5 text-sm dark:bg-slate-800/60">
+              <span>哔哩哔哩</span><span class="text-xs text-slate-500">24 分钟</span>
+            </div>
+            <div class="rounded-xl border border-amber-200 bg-amber-50 px-3 py-3 text-xs text-amber-700 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
+              21:00 后进入学习时段，仅放行词典与网课
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="border-y border-slate-200 bg-white py-16 dark:border-slate-800 dark:bg-slate-900/40">
+    <div class="mx-auto max-w-6xl px-4">
+      <h2 class="text-2xl font-semibold">不只是「到点锁屏」</h2>
+      <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">时间、应用、安装、解锁方式，都可以按家庭习惯组合。</p>
+      <div class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div class="rounded-2xl border border-slate-200 p-5 dark:border-slate-800">
+          <h3 class="font-medium">分应用定时</h3>
+          <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">每个应用单独设每日额度，游戏 30 分钟、网课不限，互不影响。</p>
+        </div>
+        <div class="rounded-2xl border border-slate-200 p-5 dark:border-slate-800">
+          <h3 class="font-medium">按星期时段白名单</h3>
+          <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">工作日 19:00-20:00 只放行作业类应用，周末自动放宽。</p>
+        </div>
+        <div class="rounded-2xl border border-slate-200 p-5 dark:border-slate-800">
+          <h3 class="font-medium">答题继续</h3>
+          <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">时间用完后答对题目奖励几分钟，规则由你配置。</p>
+        </div>
+        <div class="rounded-2xl border border-slate-200 p-5 dark:border-slate-800">
+          <h3 class="font-medium">安装 / 卸载管控</h3>
+          <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">新装应用默认暂停，孩子端无法直接卸载，安装记录实时上报。</p>
+        </div>
+        <div class="rounded-2xl border border-slate-200 p-5 dark:border-slate-800">
+          <h3 class="font-medium">密码与远程锁屏</h3>
+          <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">打开受管应用需家长密码；临时外出可一键锁屏。</p>
+        </div>
+        <div class="rounded-2xl border border-slate-200 p-5 dark:border-slate-800">
+          <h3 class="font-medium">断网依然生效</h3>
+          <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">策略缓存在手机本地，飞行模式也照常拦截，联网后补报用量。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="how" class="mx-auto max-w-6xl px-4 py-16">
+    <h2 class="text-2xl font-semibold">三步开始</h2>
+    <div class="mt-8 grid gap-4 md:grid-cols-3">
+      <div class="rounded-2xl border border-slate-200 p-6 dark:border-slate-800">
+        <span class="text-xs font-semibold text-indigo-600">STEP 1</span>
+        <h3 class="mt-2 font-medium">部署服务端</h3>
+        <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">运行 Go 程序，在安装向导里选择 SQLite 或 MySQL，创建管理员账号。</p>
+      </div>
+      <div class="rounded-2xl border border-slate-200 p-6 dark:border-slate-800">
+        <span class="text-xs font-semibold text-indigo-600">STEP 2</span>
+        <h3 class="mt-2 font-medium">安装孩子端</h3>
+        <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">输入服务端地址与 6 位配对码，按引导开启使用情况、无障碍与设备管理员权限。</p>
+      </div>
+      <div class="rounded-2xl border border-slate-200 p-6 dark:border-slate-800">
+        <span class="text-xs font-semibold text-indigo-600">STEP 3</span>
+        <h3 class="mt-2 font-medium">设定规则</h3>
+        <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">在网页或家长 App 里配置时长、时段白名单与题库，改动几秒内下发。</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="bg-slate-900 py-14 text-white dark:bg-slate-900">
+    <div class="mx-auto flex max-w-6xl flex-col items-center gap-4 px-4 text-center">
+      <h2 class="text-2xl font-semibold">把规则讲清楚，比偷偷监控更有效</h2>
+      <p class="max-w-xl text-sm text-slate-300">所有数据保存在你自己的服务器；孩子端会明确显示正在被管控，不做隐蔽录音与截屏。</p>
+      <a href="{{if .Installed}}/login{{else}}/setup{{end}}" class="rounded-xl bg-white px-6 py-3 text-sm font-medium text-slate-900 hover:bg-slate-100">
+        {{if .Installed}}进入控制台{{else}}开始安装{{end}}
+      </a>
+    </div>
+  </section>
+</main>
+
+<footer class="mx-auto max-w-6xl px-4 py-8 text-xs text-slate-400">
+  {{.Site}} · 自托管青少年手机管控 · Go + Android
+</footer>
+</body>
+</html>

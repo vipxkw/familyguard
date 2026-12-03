@@ -1,0 +1,238 @@
+package com.family.guard.child.service
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import com.family.guard.MainActivity
+import com.family.guard.R
+import com.family.guard.child.engine.GuardEnforcer
+import com.family.guard.child.engine.GuardRuntime
+import com.family.guard.child.engine.PermissionChecker
+import com.family.guard.child.engine.UsageTracker
+import com.family.guard.data.remote.CommandDto
+import com.family.guard.data.remote.UsageItemDto
+import com.family.guard.di.ServiceLocator
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+/**
+ * 常驻守护服务：每 5 秒评估一次前台应用，定时上报用量、拉取指令。
+ * 断网时上报失败不影响本地判定。
+ */
+class GuardService : Service() {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var lastUploadAt = 0L
+    private var lastCommandPollAt = 0L
+    private var lastSocketCheckAt = 0L
+    private var lastAppsReportAt = 0L
+    private var lastTamperCheckAt = 0L
+    private var lastTamperKey: String? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        GuardEnforcer.init(this)
+        createChannel()
+        startForegroundCompat()
+        GuardRuntime.setServiceRunning(true)
+        scope.launch { loop() }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        GuardRuntime.setServiceRunning(false)
+        CommandSocket.close()
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    private suspend fun loop() {
+        while (scope.isActive) {
+            runCatching { tick() }
+            delay(5_000L)
+        }
+    }
+
+    private suspend fun tick() {
+        val now = System.currentTimeMillis()
+        val foreground = GuardRuntime.foregroundPackage.value
+            ?: UsageTracker.currentForeground(this)
+
+        if (foreground != null && foreground != packageName) {
+            GuardRuntime.setForeground(foreground)
+            GuardEnforcer.handleForeground(foreground)
+        }
+
+        if (now - lastUploadAt > 5 * 60_000L) {
+            lastUploadAt = now
+            uploadUsage()
+        }
+        if (now - lastCommandPollAt > 60_000L) {
+            lastCommandPollAt = now
+            syncCommands()
+        }
+        if (now - lastSocketCheckAt > 30_000L) {
+            lastSocketCheckAt = now
+            ensureSocket()
+        }
+        if (now - lastAppsReportAt > 30 * 60_000L) {
+            lastAppsReportAt = now
+            reportInstalledApps()
+        }
+        if (now - lastTamperCheckAt > 60_000L) {
+            lastTamperCheckAt = now
+            checkTamper()
+        }
+    }
+
+    /**
+     * 权限被关闭是家长最需要知道的事（OpenParental 的 tamper evidence 思路）。
+     * 只在状态发生变化时上报一次，避免刷屏。
+     */
+    private suspend fun checkTamper() {
+        if (ServiceLocator.repository.deviceToken() == null) return
+        val missing = mutableListOf<String>()
+        if (!PermissionChecker.hasUsageAccess(this)) missing.add("使用情况权限")
+        if (!PermissionChecker.isAccessibilityEnabled(this)) missing.add("无障碍服务")
+        val key = missing.joinToString(",")
+        if (key == lastTamperKey) return
+        lastTamperKey = key
+        if (missing.isNotEmpty()) {
+            ServiceLocator.repository.sendEvent(
+                "tamper",
+                "",
+                "检测到被关闭：" + missing.joinToString("、"),
+            )
+        }
+    }
+
+    /** 上报已安装应用清单，供家长端按包名配置规则。 */
+    private suspend fun reportInstalledApps() {
+        val apps = com.family.guard.child.engine.InstalledApps.read(this)
+        if (apps.isEmpty()) return
+        ServiceLocator.repository.uploadApps(apps)
+    }
+
+    private suspend fun ensureSocket() {
+        val token = ServiceLocator.repository.deviceToken() ?: return
+        CommandSocket.ensure(ServiceLocator.repository.currentServer(), token) {
+            scope.launch { syncCommands() }
+        }
+    }
+
+    private suspend fun uploadUsage() {
+        val items = UsageTracker.topApps(this, 20).map { UsageItemDto(it.pkg, it.label, it.minutes) }
+        ServiceLocator.repository.saveLocalUsage(items)
+        val battery = batteryLevel()
+        ServiceLocator.repository.uploadUsage(items, battery)
+            .onSuccess { ServiceLocator.repository.markOnline(true) }
+            .onFailure { ServiceLocator.repository.markOnline(false) }
+    }
+
+    private suspend fun syncCommands() {
+        ServiceLocator.repository.refreshPolicy().onSuccess { commands ->
+            ServiceLocator.repository.markOnline(true)
+            commands.forEach { command -> applyCommand(command) }
+        }.onFailure {
+            ServiceLocator.repository.markOnline(false)
+        }
+    }
+
+    private suspend fun applyCommand(command: CommandDto) {
+        when (command.type) {
+            "lock" -> GuardEnforcer.lockDeviceByParent()
+            "unlock" -> GuardEnforcer.releaseAll()
+            "sync" -> Unit
+        }
+        ServiceLocator.repository.acknowledge(command.id)
+    }
+
+    private fun batteryLevel(): Int {
+        return try {
+            val intent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val level = intent?.getIntExtra("level", 0) ?: 0
+            val scale = intent?.getIntExtra("scale", 100) ?: 100
+            if (scale <= 0) 0 else level * 100 / scale
+        } catch (t: Throwable) {
+            0
+        }
+    }
+
+    private fun createChannel() {
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (manager.getNotificationChannel(CHANNEL_ID) == null) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                getString(R.string.child_service_channel),
+                NotificationManager.IMPORTANCE_LOW,
+            )
+            channel.description = getString(R.string.child_service_channel_desc)
+            manager.createNotificationChannel(channel)
+        }
+    }
+
+    private fun startForegroundCompat() {
+        val notification = buildNotification()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            ServiceCompat.startForeground(
+                this,
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun buildNotification(): Notification {
+        val pending = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_guard)
+            .setContentTitle(getString(R.string.child_service_title))
+            .setContentText(getString(R.string.child_service_text))
+            .setOngoing(true)
+            .setContentIntent(pending)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .build()
+    }
+
+    companion object {
+        private const val CHANNEL_ID = "guard_service"
+        private const val NOTIFICATION_ID = 1001
+
+        fun start(context: Context) {
+            val intent = Intent(context, GuardService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(intent)
+            } else {
+                context.startService(intent)
+            }
+        }
+    }
+}

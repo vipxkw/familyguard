@@ -1,0 +1,149 @@
+package com.family.guard.child.ui.home
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.family.guard.child.engine.GuardEnforcer
+import com.family.guard.child.engine.GuardRuntime
+import com.family.guard.data.repository.GuardRepository
+import com.family.guard.di.ServiceLocator
+import com.family.guard.domain.model.AppUsageItem
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
+
+sealed interface ChildHomeUiState {
+    data object Loading : ChildHomeUiState
+
+    data class Content(
+        val deviceName: String,
+        val modeLabel: String,
+        val paired: Boolean,
+        val online: Boolean,
+        val serviceRunning: Boolean,
+        val usedMinutes: Int,
+        val limitMinutes: Int,
+        val remainingMinutes: Int,
+        val apps: List<AppUsageItem>,
+        val lastSyncAt: Long,
+    ) : ChildHomeUiState
+
+    data object Empty : ChildHomeUiState
+
+    data class Error(val message: String) : ChildHomeUiState
+}
+
+private data class HomeSnapshot(
+    val deviceName: String,
+    val paired: Boolean,
+    val usedMinutes: Int,
+    val limitMinutes: Int,
+    val apps: List<AppUsageItem>,
+    val lastSyncAt: Long,
+)
+
+class ChildHomeViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val repository: GuardRepository = ServiceLocator.repository
+
+    private val _state = MutableStateFlow<ChildHomeUiState>(ChildHomeUiState.Loading)
+    val state: StateFlow<ChildHomeUiState> = _state
+
+    init {
+        observeData()
+        observeRuntime()
+    }
+
+    private fun observeData() {
+        viewModelScope.launch {
+            combine(
+                repository.policy,
+                repository.paired,
+                repository.lastSync,
+                repository.deviceName,
+                repository.usage(),
+            ) { policy, paired, lastSync, deviceName, usage ->
+                val used = usage.sumOf { it.minutes }
+                val apps = usage
+                    .sortedByDescending { it.minutes }
+                    .take(8)
+                    .map {
+                        AppUsageItem(
+                            pkg = it.packageName,
+                            label = it.label.ifBlank { it.packageName },
+                            minutes = it.minutes,
+                            limitMinutes = policy.ruleFor(it.packageName)?.dailyLimitMinutes ?: 0,
+                        )
+                    }
+                HomeSnapshot(
+                    deviceName = deviceName,
+                    paired = paired,
+                    usedMinutes = used,
+                    limitMinutes = policy.dailyLimitMinutes,
+                    apps = apps,
+                    lastSyncAt = lastSync,
+                )
+            }.catch { throwable ->
+                _state.value = ChildHomeUiState.Error(throwable.message.orEmpty())
+            }.collect { snapshot ->
+                _state.value = if (!snapshot.paired) {
+                    ChildHomeUiState.Empty
+                } else {
+                    ChildHomeUiState.Content(
+                        deviceName = snapshot.deviceName,
+                        modeLabel = GuardEnforcer.modeLabel(GuardRuntime.mode.value),
+                        paired = true,
+                        online = false,
+                        serviceRunning = GuardRuntime.serviceRunning.value,
+                        usedMinutes = snapshot.usedMinutes,
+                        limitMinutes = snapshot.limitMinutes,
+                        remainingMinutes = (snapshot.limitMinutes - snapshot.usedMinutes).coerceAtLeast(0),
+                        apps = snapshot.apps,
+                        lastSyncAt = snapshot.lastSyncAt,
+                    )
+                }
+            }
+        }
+    }
+
+    private fun observeRuntime() {
+        viewModelScope.launch {
+            while (true) {
+                val current = _state.value
+                if (current is ChildHomeUiState.Content) {
+                    _state.value = current.copy(
+                        modeLabel = GuardEnforcer.modeLabel(GuardRuntime.mode.value),
+                        serviceRunning = GuardRuntime.serviceRunning.value,
+                        online = ServiceLocator.policyStore.isOnline(),
+                    )
+                }
+                delay(2_000L)
+            }
+        }
+    }
+
+    fun refresh() {
+        if (_state.value is ChildHomeUiState.Empty) return
+        viewModelScope.launch {
+            val result = repository.refreshPolicy()
+            result.onFailure {
+                // 断网时保留本地缓存内容，只有首次加载失败才展示错误页
+                if (_state.value !is ChildHomeUiState.Content) {
+                    _state.value = ChildHomeUiState.Error(it.message.orEmpty())
+                }
+            }
+        }
+    }
+
+    companion object {
+        fun factory(): ViewModelProvider.Factory = viewModelFactory {
+            initializer { ChildHomeViewModel(this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY]!!) }
+        }
+    }
+}

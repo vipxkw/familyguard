@@ -1,0 +1,42 @@
+{{template "head" .}}
+{{template "nav" .}}
+
+<main class="mx-auto max-w-5xl px-4 py-6">
+  <div class="mb-4">
+    <h1 class="text-2xl font-semibold">操作日志</h1>
+    <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">登录、安装、策略修改与远程指令都会记录，最多展示最近 200 条。</p>
+  </div>
+
+  <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+    {{if not .Audit}}
+    <p class="p-8 text-center text-sm text-slate-500 dark:text-slate-400">暂无日志。</p>
+    {{else}}
+    <table class="w-full text-left text-sm">
+      <thead class="bg-slate-50 text-xs text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">
+        <tr>
+          <th class="px-4 py-3">时间</th>
+          <th class="px-4 py-3">操作者</th>
+          <th class="px-4 py-3">动作</th>
+          <th class="px-4 py-3">对象</th>
+          <th class="px-4 py-3">详情</th>
+          <th class="px-4 py-3">IP</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+        {{range .Audit}}
+        <tr>
+          <td class="px-4 py-3 text-xs text-slate-500">{{datetime .At}}</td>
+          <td class="px-4 py-3">{{.Actor}}</td>
+          <td class="px-4 py-3"><span class="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] dark:bg-slate-800">{{.Action}}</span></td>
+          <td class="px-4 py-3">{{.Target}}</td>
+          <td class="px-4 py-3 text-slate-500 dark:text-slate-400">{{.Detail}}</td>
+          <td class="px-4 py-3 text-xs text-slate-500">{{.IP}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+    {{end}}
+  </div>
+</main>
+
+{{template "foot" .}}

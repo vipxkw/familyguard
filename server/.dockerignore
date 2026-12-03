@@ -1,0 +1,12 @@
+.git
+.gitignore
+*.md
+guard-server.exe
+guard.db
+guard.db-*
+config.json
+config.json.lock
+server.log
+web/static/uploads/
+web/src/
+.tools/

@@ -1,0 +1,108 @@
+{{template "head" .}}
+<main class="mx-auto max-w-3xl px-4 py-10">
+  <div class="mb-8 text-center">
+    <div class="mx-auto mb-4 grid size-14 place-items-center rounded-2xl bg-indigo-600 text-2xl text-white">守</div>
+    <h1 class="text-2xl font-semibold">安装 {{.Site}}</h1>
+    <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">两步完成初始化：选择数据库、创建管理员账号</p>
+  </div>
+
+  {{if .Error}}
+  <div class="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
+    {{.Error}}
+  </div>
+  {{end}}
+
+  {{if .Locked}}
+  <div class="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
+    <p class="font-medium">安装入口已锁定</p>
+    <p class="mt-2 leading-relaxed">{{.Error}}</p>
+    <a href="/login" class="mt-4 inline-block rounded-xl bg-amber-600 px-4 py-2 text-sm font-medium text-white hover:bg-amber-500">去登录</a>
+  </div>
+  {{else}}
+  <form method="post" action="/setup" class="space-y-4">
+
+    <section class="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+      <h2 class="text-base font-semibold">1. 选择数据库</h2>
+      <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">SQLite 零配置、单文件，适合家庭单机部署；MySQL 适合多实例或已有数据库的环境。</p>
+
+      <div class="mt-4 grid gap-3 sm:grid-cols-2">
+        <label class="cursor-pointer rounded-xl border-2 border-slate-200 p-4 transition has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-50 dark:border-slate-700 dark:has-[:checked]:bg-indigo-950/40">
+          <input type="radio" name="driver" value="sqlite" class="mr-2" onchange="switchDriver()" {{if ne .Config.Driver "mysql"}}checked{{end}}>
+          <span class="text-sm font-medium">SQLite</span>
+          <p class="mt-2 text-xs text-slate-500 dark:text-slate-400">无需安装数据库，数据保存在服务端目录下的单个文件中。</p>
+        </label>
+        <label class="cursor-pointer rounded-xl border-2 border-slate-200 p-4 transition has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-50 dark:border-slate-700 dark:has-[:checked]:bg-indigo-950/40">
+          <input type="radio" name="driver" value="mysql" class="mr-2" onchange="switchDriver()" {{if eq .Config.Driver "mysql"}}checked{{end}}>
+          <span class="text-sm font-medium">MySQL 5.7+</span>
+          <p class="mt-2 text-xs text-slate-500 dark:text-slate-400">连接已有 MySQL 实例，数据库不存在时会自动创建。</p>
+        </label>
+      </div>
+
+      <div class="mt-4 space-y-3" id="sqliteFields">
+        <label class="block text-sm">
+          <span class="mb-1 block text-slate-600 dark:text-slate-300">数据库文件路径</span>
+          <input name="sqlitePath" value="{{.Config.SQLitePath}}" class="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm dark:border-slate-700 dark:bg-slate-950">
+        </label>
+      </div>
+
+      <div class="mt-4 grid gap-3 sm:grid-cols-2" id="mysqlFields">
+        <label class="block text-sm">
+          <span class="mb-1 block text-slate-600 dark:text-slate-300">主机</span>
+          <input name="mysqlHost" value="{{.Config.MySQL.Host}}" class="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm dark:border-slate-700 dark:bg-slate-950">
+        </label>
+        <label class="block text-sm">
+          <span class="mb-1 block text-slate-600 dark:text-slate-300">端口</span>
+          <input name="mysqlPort" type="number" value="{{.Config.MySQL.Port}}" class="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm dark:border-slate-700 dark:bg-slate-950">
+        </label>
+        <label class="block text-sm">
+          <span class="mb-1 block text-slate-600 dark:text-slate-300">用户名</span>
+          <input name="mysqlUser" value="{{.Config.MySQL.User}}" class="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm dark:border-slate-700 dark:bg-slate-950">
+        </label>
+        <label class="block text-sm">
+          <span class="mb-1 block text-slate-600 dark:text-slate-300">密码</span>
+          <input name="mysqlPassword" type="password" value="{{.Config.MySQL.Password}}" class="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm dark:border-slate-700 dark:bg-slate-950">
+        </label>
+        <label class="block text-sm sm:col-span-2">
+          <span class="mb-1 block text-slate-600 dark:text-slate-300">数据库名</span>
+          <input name="mysqlDatabase" value="{{.Config.MySQL.Database}}" class="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm dark:border-slate-700 dark:bg-slate-950">
+        </label>
+      </div>
+    </section>
+
+    <section class="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+      <h2 class="text-base font-semibold">2. 站点与管理员</h2>
+      <div class="mt-4 grid gap-3 sm:grid-cols-2">
+        <label class="block text-sm sm:col-span-2">
+          <span class="mb-1 block text-slate-600 dark:text-slate-300">站点名称（显示在官网与控制台）</span>
+          <input name="siteName" value="{{.Config.SiteName}}" class="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm dark:border-slate-700 dark:bg-slate-950">
+        </label>
+        <label class="block text-sm">
+          <span class="mb-1 block text-slate-600 dark:text-slate-300">管理员账号</span>
+          <input name="adminUser" autocomplete="username" required placeholder="至少 3 位" class="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm dark:border-slate-700 dark:bg-slate-950">
+        </label>
+        <label class="block text-sm">
+          <span class="mb-1 block text-slate-600 dark:text-slate-300">管理员密码</span>
+          <input name="adminPassword" type="password" autocomplete="new-password" required placeholder="至少 6 位" class="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm dark:border-slate-700 dark:bg-slate-950">
+        </label>
+        <label class="block text-sm sm:col-span-2">
+          <span class="mb-1 block text-slate-600 dark:text-slate-300">确认密码</span>
+          <input name="adminPassword2" type="password" autocomplete="new-password" required class="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm dark:border-slate-700 dark:bg-slate-950">
+        </label>
+      </div>
+      <p class="mt-3 text-xs text-slate-500 dark:text-slate-400">密码使用 bcrypt 加盐存储；安装完成后配置写入 config.json，请勿泄露该文件。</p>
+    </section>
+
+    <button type="submit" class="h-12 w-full rounded-xl bg-indigo-600 text-sm font-medium text-white hover:bg-indigo-500">开始安装</button>
+  </form>
+
+  <script>
+    function switchDriver() {
+      var driver = document.querySelector('input[name="driver"]:checked').value;
+      document.getElementById('sqliteFields').style.display = driver === 'sqlite' ? '' : 'none';
+      document.getElementById('mysqlFields').style.display = driver === 'mysql' ? '' : 'none';
+    }
+    switchDriver();
+  </script>
+  {{end}}
+</main>
+{{template "foot" .}}

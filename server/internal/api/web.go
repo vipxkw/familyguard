@@ -1,0 +1,551 @@
+package api
+
+import (
+	"encoding/json"
+	"fmt"
+	"html/template"
+	"net/http"
+	"path"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"familyguard/server/internal/model"
+	"familyguard/server/internal/store"
+)
+
+const cookieName = "fg_session"
+
+type Templates struct {
+	tpl  *template.Template
+	site string
+}
+
+func LoadTemplates(site, dir string) *Templates {
+	if dir == "" {
+		dir = "web/templates"
+	}
+	funcs := template.FuncMap{
+		"datetime": func(ts int64) string { return time.Unix(ts, 0).Format("01-02 15:04") },
+		"minutes":  humanMinutes,
+		"pct": func(v, total int) int {
+			if total <= 0 {
+				return 0
+			}
+			p := v * 100 / total
+			if p > 100 {
+				p = 100
+			}
+			return p
+		},
+		"statusText": func(online bool) string {
+			if online {
+				return "在线"
+			}
+			return "离线"
+		},
+		"statusClass": func(online bool) string {
+			if online {
+				return "bg-emerald-500"
+			}
+			return "bg-slate-400"
+		},
+		"weekdays": func(days []int) string {
+			if len(days) == 0 {
+				return "每天"
+			}
+			names := []string{"一", "二", "三", "四", "五", "六", "日"}
+			parts := make([]string, 0, len(days))
+			for _, d := range days {
+				if d >= 1 && d <= 7 {
+					parts = append(parts, "周"+names[d-1])
+				}
+			}
+			if len(parts) == 0 {
+				return "每天"
+			}
+			return strings.Join(parts, " ")
+		},
+		"gradeName": gradeName,
+		"grades":    func() []int { return []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12} },
+		"megabytes": func(size int64) string {
+			if size <= 0 {
+				return "-"
+			}
+			return fmt.Sprintf("%.1f MB", float64(size)/1048576)
+		},
+		"answerText": func(q model.BankQuestion) string {
+			if q.AnswerIndex >= 0 && q.AnswerIndex < len(q.Options) {
+				return q.Options[q.AnswerIndex]
+			}
+			return "-"
+		},
+	}
+	tpl := template.Must(template.New("layout.html").Funcs(funcs).ParseGlob(filepath.Join(dir, "*.html")))
+	return &Templates{tpl: tpl, site: fallbackSite(site)}
+}
+
+func humanMinutes(m int) string {
+	if m <= 0 {
+		return "0 分钟"
+	}
+	h := m / 60
+	r := m % 60
+	if h == 0 {
+		return fmt.Sprintf("%d 分钟", r)
+	}
+	if r == 0 {
+		return fmt.Sprintf("%d 小时", h)
+	}
+	return fmt.Sprintf("%d 小时 %d 分", h, r)
+}
+
+type deviceView struct {
+	model.Device
+	TodayMinutes int
+	Limit        int
+}
+
+type usageView struct {
+	Package string
+	Label   string
+	Minutes int
+	Percent int
+}
+
+type totalView struct {
+	Date    string
+	Minutes int
+	Percent int
+}
+
+type eventView struct {
+	Type    string
+	Package string
+	Message string
+	At      int64
+}
+
+type pageData struct {
+	Site          string
+	Title         string
+	User          string
+	Error         string
+	PairCode      string
+	Devices       []deviceView
+	Device        model.Device
+	Policy        model.Policy
+	Usage         []usageView
+	Totals        []totalView
+	Events        []eventView
+	QuestionsJSON string
+	Today         string
+	PinSet        bool
+	Audit         []store.AuditEntry
+	Installed     bool
+	LoggedIn      bool
+	InstalledAt   int64
+	Apps          []model.InstalledApp
+	GradeLabel    string
+	BankCount     int
+	Locked        bool
+}
+
+/* ---------------- 官网落地页 ---------------- */
+
+func (s *Server) pageLanding(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/" {
+		http.NotFound(w, r)
+		return
+	}
+	if _, loggedIn := s.currentUser(r); loggedIn {
+		http.Redirect(w, r, "/console", http.StatusSeeOther)
+		return
+	}
+	if !s.ready() {
+		// 首次安装自动跳到安装向导
+		http.Redirect(w, r, "/setup", http.StatusSeeOther)
+		return
+	}
+	data := pageData{
+		Site:      fallbackSite(s.Config.SiteName),
+		Title:     "孩子手机时间管理 · 家庭守护",
+		Installed: s.Config.Installed,
+	}
+	if err := s.Templates.tpl.ExecuteTemplate(w, "landing.html", data); err != nil {
+		http.Error(w, err.Error(), 500)
+	}
+}
+
+/* ---------------- 登录 ---------------- */
+
+func (s *Server) pageLogin(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.currentUser(r); ok {
+		http.Redirect(w, r, "/console", http.StatusSeeOther)
+		return
+	}
+	if !s.ready() {
+		http.Redirect(w, r, "/setup", http.StatusSeeOther)
+		return
+	}
+	data := pageData{
+		Site:  fallbackSite(s.Config.SiteName),
+		Title: "登录",
+		Error: r.URL.Query().Get("error"),
+	}
+	if err := s.Templates.tpl.ExecuteTemplate(w, "login.html", data); err != nil {
+		http.Error(w, err.Error(), 500)
+	}
+}
+
+func (s *Server) actionLogin(w http.ResponseWriter, r *http.Request) {
+	if !s.ready() {
+		http.Redirect(w, r, "/setup", http.StatusSeeOther)
+		return
+	}
+	_ = r.ParseForm()
+	username := strings.TrimSpace(r.FormValue("username"))
+	uid, _, err := s.Store.Authenticate(username, r.FormValue("password"))
+	if err != nil {
+		s.Store.Audit(username, "login_failed", "", "网页密码错误", clientIP(r))
+		http.Redirect(w, r, "/login?error="+template.URLQueryEscaper("账号或密码不正确"), http.StatusSeeOther)
+		return
+	}
+	s.setSessionCookie(w, uid)
+	s.Store.Audit(username, "login", "", "网页登录", clientIP(r))
+	http.Redirect(w, r, "/console", http.StatusSeeOther)
+}
+
+func (s *Server) setSessionCookie(w http.ResponseWriter, uid int64) {
+	token := store.SignToken(s.Config.Secret, uid, 30*24*time.Hour)
+	http.SetCookie(w, &http.Cookie{
+		Name:     cookieName,
+		Value:    token,
+		Path:     "/",
+		HttpOnly: true,
+		MaxAge:   30 * 24 * 3600,
+	})
+}
+
+func (s *Server) pageLogout(w http.ResponseWriter, r *http.Request) {
+	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: "", Path: "/", MaxAge: -1, HttpOnly: true})
+	http.Redirect(w, r, "/login", http.StatusSeeOther)
+}
+
+func (s *Server) currentUser(r *http.Request) (int64, bool) {
+	c, err := r.Cookie(cookieName)
+	if err != nil {
+		return 0, false
+	}
+	return store.ParseToken(s.Config.Secret, c.Value)
+}
+
+func (s *Server) withBrowserUser(next func(http.ResponseWriter, *http.Request, int64)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !s.ready() {
+			http.Redirect(w, r, "/setup", http.StatusSeeOther)
+			return
+		}
+		uid, ok := s.currentUser(r)
+		if !ok {
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			return
+		}
+		next(w, r, uid)
+	}
+}
+
+/* ---------------- 控制台 ---------------- */
+
+func (s *Server) pageConsole(w http.ResponseWriter, r *http.Request, uid int64) {
+	name, _ := s.Store.User(uid)
+	devices, _ := s.Store.ListDevices(uid)
+	today := time.Now().Format("2006-01-02")
+	var views []deviceView
+	for _, d := range devices {
+		p, _ := s.Store.Policy(d.ID)
+		items, _ := s.Store.Usage(d.ID, today)
+		total := 0
+		for _, it := range items {
+			total += it.Minutes
+		}
+		views = append(views, deviceView{Device: d, TodayMinutes: total, Limit: p.DailyLimitMinutes})
+	}
+	code, _ := s.Store.PairCode(uid)
+	data := pageData{
+		Site:        fallbackSite(s.Config.SiteName),
+		Title:       "设备",
+		User:        name,
+		Devices:     views,
+		PairCode:    code,
+		Installed:   true,
+		LoggedIn:    true,
+		InstalledAt: s.Config.InstalledAt,
+	}
+	if err := s.Templates.tpl.ExecuteTemplate(w, "index.html", data); err != nil {
+		http.Error(w, err.Error(), 500)
+	}
+}
+
+func (s *Server) pageAudit(w http.ResponseWriter, r *http.Request, uid int64) {
+	name, _ := s.Store.User(uid)
+	entries, _ := s.Store.AuditLogs(200)
+	data := pageData{
+		Site:     fallbackSite(s.Config.SiteName),
+		Title:    "操作日志",
+		User:     name,
+		Audit:    entries,
+		LoggedIn: true,
+	}
+	if err := s.Templates.tpl.ExecuteTemplate(w, "audit.html", data); err != nil {
+		http.Error(w, err.Error(), 500)
+	}
+}
+
+func (s *Server) pageDevice(w http.ResponseWriter, r *http.Request, uid int64) {
+	dev, err := s.Store.Device(r.PathValue("id"))
+	if err != nil || dev.UserID != uid {
+		http.NotFound(w, r)
+		return
+	}
+	name, _ := s.Store.User(uid)
+	policy, _ := s.Store.Policy(dev.ID)
+	today := time.Now().Format("2006-01-02")
+	items, _ := s.Store.Usage(dev.ID, today)
+
+	maxMinutes := policy.DailyLimitMinutes
+	for _, it := range items {
+		if it.Minutes > maxMinutes {
+			maxMinutes = it.Minutes
+		}
+	}
+	if maxMinutes <= 0 {
+		maxMinutes = 60
+	}
+	var usage []usageView
+	for _, it := range items {
+		usage = append(usage, usageView{
+			Package: it.Package,
+			Label:   it.Label,
+			Minutes: it.Minutes,
+			Percent: it.Minutes * 100 / maxMinutes,
+		})
+	}
+
+	totals, _ := s.Store.DailyTotals(dev.ID, 7)
+	maxTotal := 1
+	for _, t := range totals {
+		if t.Minutes > maxTotal {
+			maxTotal = t.Minutes
+		}
+	}
+	var totalViews []totalView
+	for i := len(totals) - 1; i >= 0; i-- {
+		totalViews = append(totalViews, totalView{
+			Date:    totals[i].Date,
+			Minutes: totals[i].Minutes,
+			Percent: totals[i].Minutes * 100 / maxTotal,
+		})
+	}
+
+	events, _ := s.Store.Events(dev.ID, 20)
+	var evs []eventView
+	for _, e := range events {
+		evs = append(evs, eventView{Type: e.Type, Package: e.Package, Message: e.Message, At: e.At})
+	}
+
+	apps, _ := s.Store.Apps(dev.ID)
+	gradeLabel := gradeName(dev.Grade)
+	bankCount := 0
+	if dev.Grade >= 1 && dev.Grade <= 12 {
+		if bank, err := s.Store.Questions(dev.Grade, ""); err == nil {
+			bankCount = len(bank)
+		}
+	}
+	data := pageData{
+		Site:          fallbackSite(s.Config.SiteName),
+		Title:         dev.Name,
+		User:          name,
+		Device:        dev,
+		Policy:        policy,
+		Usage:         usage,
+		Totals:        totalViews,
+		Events:        evs,
+		QuestionsJSON: "",
+		Today:         today,
+		PinSet:        policy.AppPasswordHash != "" || policy.AppPassword != "",
+		LoggedIn:      true,
+		Apps:          apps,
+		GradeLabel:    gradeLabel,
+		BankCount:     bankCount,
+	}
+	if err := s.Templates.tpl.ExecuteTemplate(w, "device.html", data); err != nil {
+		http.Error(w, err.Error(), 500)
+	}
+}
+
+/* ---------------- 表单动作 ---------------- */
+
+func (s *Server) actionSavePolicy(w http.ResponseWriter, r *http.Request, uid int64) {
+	dev, err := s.Store.Device(r.PathValue("id"))
+	if err != nil || dev.UserID != uid {
+		http.NotFound(w, r)
+		return
+	}
+	_ = r.ParseForm()
+	old, _ := s.Store.Policy(dev.ID)
+
+	p := old
+	p.DailyLimitMinutes = atoiDefault(r.FormValue("dailyLimit"), old.DailyLimitMinutes)
+	p.BedtimeStart = orDefault(r.FormValue("bedtimeStart"), old.BedtimeStart)
+	p.BedtimeEnd = orDefault(r.FormValue("bedtimeEnd"), old.BedtimeEnd)
+	p.RequirePassword = r.FormValue("requirePassword") == "on"
+	p.QuizEnabled = r.FormValue("quizEnabled") == "on"
+	p.GuardSystem = r.FormValue("guardSystem") == "on"
+	p.QuizPassMinutes = atoiDefault(r.FormValue("quizPassMinutes"), old.QuizPassMinutes)
+	p.Version = old.Version + 1
+
+	// 密码只存哈希：sha256(salt|pin)，孩子端本地校验，服务端不再保存明文。
+	if newPin := strings.TrimSpace(r.FormValue("newPin")); newPin != "" {
+		if len(newPin) < 4 || len(newPin) > 6 {
+			http.Error(w, "密码需为 4-6 位", http.StatusBadRequest)
+			return
+		}
+		p.AppPasswordSalt = model.RandomSalt()
+		p.AppPasswordHash = model.HashPin(p.AppPasswordSalt, newPin)
+		p.AppPassword = ""
+	} else if p.AppPasswordHash == "" && p.AppPassword != "" {
+		p.AppPasswordSalt = model.RandomSalt()
+		p.AppPasswordHash = model.HashPin(p.AppPasswordSalt, p.AppPassword)
+		p.AppPassword = ""
+	}
+
+	var blocked []string
+	for _, line := range strings.Split(r.FormValue("blocked"), "\n") {
+		line = strings.TrimSpace(line)
+		if line != "" {
+			blocked = append(blocked, line)
+		}
+	}
+	p.BlockedPackages = blocked
+
+	locked := map[string]bool{}
+	for _, v := range r.Form["rule_locked"] {
+		locked[v] = true
+	}
+	pkgs := r.Form["rule_pkg"]
+	labels := r.Form["rule_label"]
+	limits := r.Form["rule_minutes"]
+	var rules []model.AppRule
+	for i, pkg := range pkgs {
+		pkg = strings.TrimSpace(pkg)
+		if pkg == "" {
+			continue
+		}
+		rule := model.AppRule{Package: pkg, Locked: locked[pkg]}
+		if i < len(labels) {
+			rule.Label = strings.TrimSpace(labels[i])
+		}
+		if i < len(limits) {
+			rule.DailyLimitMinutes = atoiDefault(limits[i], 0)
+		}
+		rules = append(rules, rule)
+	}
+	p.Rules = rules
+
+	// 多时段白名单：按星期 + 时间段，只允许列表内的应用。
+	p.Schedules = parseSchedules(r)
+
+	if raw := strings.TrimSpace(r.FormValue("questions_json")); raw != "" {
+		var qs []model.QuizQuestion
+		if err := json.Unmarshal([]byte(raw), &qs); err == nil && len(qs) > 0 {
+			p.Questions = qs
+		}
+	}
+
+	if err := s.Store.SavePolicy(dev.ID, p); err != nil {
+		http.Error(w, "保存失败", 500)
+		return
+	}
+	s.Store.AddEvent(dev.ID, "policy", "", "网页端更新了管控策略")
+	s.Store.Audit("parent", "policy_update", dev.Name, "网页保存策略", clientIP(r))
+	s.Hub.Publish(dev.ID, map[string]any{"type": "sync"})
+	http.Redirect(w, r, path.Join("/devices", dev.ID), http.StatusSeeOther)
+}
+
+func parseSchedules(r *http.Request) []model.ScheduleWindow {
+	labels := r.Form["schedule_label"]
+	starts := r.Form["schedule_start"]
+	ends := r.Form["schedule_end"]
+	daysRaw := r.Form["schedule_days"]
+	allowedRaw := r.Form["schedule_allowed"]
+	var out []model.ScheduleWindow
+	for i := range starts {
+		start := strings.TrimSpace(starts[i])
+		end := ""
+		if i < len(ends) {
+			end = strings.TrimSpace(ends[i])
+		}
+		if start == "" || end == "" {
+			continue
+		}
+		window := model.ScheduleWindow{Start: start, End: end}
+		if i < len(labels) {
+			window.Label = strings.TrimSpace(labels[i])
+		}
+		if i < len(daysRaw) {
+			for _, part := range strings.Split(daysRaw[i], ",") {
+				if d, err := strconv.Atoi(strings.TrimSpace(part)); err == nil && d >= 1 && d <= 7 {
+					window.Days = append(window.Days, d)
+				}
+			}
+		}
+		if len(window.Days) == 0 {
+			window.Days = []int{1, 2, 3, 4, 5, 6, 7}
+		}
+		if i < len(allowedRaw) {
+			for _, pkg := range strings.Split(allowedRaw[i], ",") {
+				pkg = strings.TrimSpace(pkg)
+				if pkg != "" {
+					window.AllowedPackages = append(window.AllowedPackages, pkg)
+				}
+			}
+		}
+		if window.AllowedPackages == nil {
+			window.AllowedPackages = []string{}
+		}
+		out = append(out, window)
+	}
+	return out
+}
+
+func (s *Server) actionCommand(w http.ResponseWriter, r *http.Request, uid int64) {
+	dev, err := s.Store.Device(r.PathValue("id"))
+	if err != nil || dev.UserID != uid {
+		http.NotFound(w, r)
+		return
+	}
+	_ = r.ParseForm()
+	typ := r.FormValue("type")
+	switch typ {
+	case "lock", "unlock", "sync":
+		_ = s.pushCommand(dev, typ, clientIP(r))
+	}
+	http.Redirect(w, r, path.Join("/devices", dev.ID), http.StatusSeeOther)
+}
+
+func atoiDefault(raw string, def int) int {
+	v, err := strconv.Atoi(strings.TrimSpace(raw))
+	if err != nil {
+		return def
+	}
+	return v
+}
+
+func orDefault(raw, def string) string {
+	if strings.TrimSpace(raw) == "" {
+		return def
+	}
+	return strings.TrimSpace(raw)
+}

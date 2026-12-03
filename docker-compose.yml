@@ -1,0 +1,24 @@
+services:
+  familyguard:
+    build:
+      context: ./server
+      args:
+        GOPROXY: ${GOPROXY:-https://goproxy.cn,direct}
+    image: familyguard:${TAG:-latest}
+    container_name: familyguard
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8080}:8080"
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      FG_ADDR: ":8080"
+      FG_DATA_DIR: /app/data
+    volumes:
+      # config.json / guard.db / uploads 全部在这个目录，备份它即可
+      - ./data:/app/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 10s

@@ -1,0 +1,532 @@
+package api
+
+import (
+	"encoding/json"
+	"fmt"
+	"log"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"familyguard/server/internal/config"
+	"familyguard/server/internal/model"
+	"familyguard/server/internal/store"
+)
+
+type Server struct {
+	Store        *store.Store
+	Config       config.Config
+	ConfigPath   string
+	DataDir      string
+	UploadDir    string
+	StaticDir    string
+	TemplatesDir string
+	Templates    *Templates
+	Hub          *Hub
+}
+
+func New(st *store.Store, cfg config.Config, configPath, dataDir, templatesDir, staticDir string) *Server {
+	s := &Server{
+		Store:        st,
+		Config:       cfg,
+		ConfigPath:   configPath,
+		DataDir:      dataDir,
+		UploadDir:    filepath.Join(dataDir, "uploads"),
+		StaticDir:    staticDir,
+		TemplatesDir: templatesDir,
+		Hub:          NewHub(),
+	}
+	_ = os.MkdirAll(s.UploadDir, 0o755)
+	s.Templates = LoadTemplates(cfg.SiteName, templatesDir)
+	return s
+}
+
+func (s *Server) ready() bool { return s.Store != nil }
+
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+
+	// 安装向导与官网
+	mux.HandleFunc("GET /setup", s.pageSetup)
+	mux.HandleFunc("POST /setup", s.actionSetup)
+	mux.HandleFunc("GET /", s.pageLanding)
+	mux.HandleFunc("GET /healthz", s.handleHealth)
+	mux.Handle("GET /uploads/", http.StripPrefix("/uploads/", http.FileServer(http.Dir(s.UploadDir))))
+
+	// 家长端 API
+	mux.HandleFunc("POST /api/login", s.handleLogin)
+	mux.HandleFunc("GET /api/devices", s.withUser(s.handleDevices))
+	mux.HandleFunc("GET /api/devices/{id}", s.withUser(s.handleDevice))
+	mux.HandleFunc("PUT /api/devices/{id}/policy", s.withUser(s.handleUpdatePolicy))
+	mux.HandleFunc("POST /api/devices/{id}/command", s.withUser(s.handleCommand))
+	mux.HandleFunc("GET /api/devices/{id}/usage", s.withUser(s.handleUsage))
+	mux.HandleFunc("GET /api/devices/{id}/apps", s.withUser(s.handleDeviceApps))
+	mux.HandleFunc("GET /api/paircode", s.withUser(s.handlePairCode))
+
+	// 被控端 API
+	mux.HandleFunc("POST /api/child/pair", s.handlePair)
+	mux.HandleFunc("GET /api/child/policy", s.withDevice(s.handleChildPolicy))
+	mux.HandleFunc("POST /api/child/profile", s.withDevice(s.handleChildProfile))
+	mux.HandleFunc("POST /api/child/apps", s.withDevice(s.handleChildApps))
+	mux.HandleFunc("POST /api/child/usage", s.withDevice(s.handleChildUsage))
+	mux.HandleFunc("POST /api/child/events", s.withDevice(s.handleChildEvent))
+	mux.HandleFunc("GET /api/child/commands", s.withDevice(s.handleChildCommands))
+	mux.HandleFunc("POST /api/child/commands/{id}/ack", s.withDevice(s.handleAckCommand))
+	mux.HandleFunc("GET /api/child/ws", s.handleDeviceSocket)
+
+	// 网页控制台
+	mux.HandleFunc("GET /login", s.pageLogin)
+	mux.HandleFunc("POST /login", s.actionLogin)
+	mux.HandleFunc("GET /logout", s.pageLogout)
+	mux.HandleFunc("GET /console", s.withBrowserUser(s.pageConsole))
+	mux.HandleFunc("GET /devices/{id}", s.withBrowserUser(s.pageDevice))
+	mux.HandleFunc("POST /devices/{id}/policy", s.withBrowserUser(s.actionSavePolicy))
+	mux.HandleFunc("POST /devices/{id}/command", s.withBrowserUser(s.actionCommand))
+	mux.HandleFunc("GET /audit", s.withBrowserUser(s.pageAudit))
+	mux.HandleFunc("GET /app-versions", s.withBrowserUser(s.pageAppVersions))
+	mux.HandleFunc("POST /app-versions/upload", s.withBrowserUser(s.actionUploadVersion))
+	mux.HandleFunc("POST /app-versions/{id}/delete", s.withBrowserUser(s.actionDeleteVersion))
+	mux.HandleFunc("GET /api/app/latest", s.handleLatestAppVersion)
+	mux.HandleFunc("GET /questions", s.withBrowserUser(s.pageQuestions))
+	mux.HandleFunc("GET /questions/template.csv", s.withBrowserUser(s.downloadQuestionTemplate))
+	mux.HandleFunc("GET /coverage", s.withBrowserUser(s.pageCoverage))
+	mux.HandleFunc("POST /questions/add", s.withBrowserUser(s.actionAddQuestion))
+	mux.HandleFunc("POST /questions/import", s.withBrowserUser(s.actionImportQuestions))
+	mux.HandleFunc("POST /questions/{id}/delete", s.withBrowserUser(s.actionDeleteQuestion))
+	mux.HandleFunc("POST /questions/{id}/toggle", s.withBrowserUser(s.actionToggleQuestion))
+	mux.HandleFunc("POST /devices/{id}/apps/rule", s.withBrowserUser(s.actionAppRule))
+
+	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServer(http.Dir(s.StaticDir))))
+	return logRequests(mux)
+}
+
+func logRequests(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		next.ServeHTTP(w, r)
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			log.Printf("%s %s %s", r.Method, r.URL.Path, time.Since(start))
+		}
+	})
+}
+
+/* ---------------- 鉴权 ---------------- */
+
+func bearer(r *http.Request) string {
+	h := r.Header.Get("Authorization")
+	if strings.HasPrefix(h, "Bearer ") {
+		return strings.TrimPrefix(h, "Bearer ")
+	}
+	return ""
+}
+
+func (s *Server) withUser(next func(http.ResponseWriter, *http.Request, int64)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !s.ready() {
+			writeError(w, http.StatusServiceUnavailable, "系统尚未初始化，请先完成安装向导")
+			return
+		}
+		uid, ok := store.ParseToken(s.Config.Secret, bearer(r))
+		if !ok {
+			writeError(w, http.StatusUnauthorized, "登录已过期，请重新登录")
+			return
+		}
+		next(w, r, uid)
+	}
+}
+
+func (s *Server) withDevice(next func(http.ResponseWriter, *http.Request, model.Device)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !s.ready() {
+			writeError(w, http.StatusServiceUnavailable, "系统尚未初始化")
+			return
+		}
+		token := bearer(r)
+		if token == "" {
+			writeError(w, http.StatusUnauthorized, "缺少设备令牌")
+			return
+		}
+		dev, err := s.Store.DeviceByToken(token)
+		if err != nil {
+			writeError(w, http.StatusUnauthorized, "设备未配对")
+			return
+		}
+		next(w, r, dev)
+	}
+}
+
+/* ---------------- 家长 API ---------------- */
+
+func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
+	if !s.ready() {
+		writeError(w, http.StatusServiceUnavailable, "系统尚未初始化，请先访问 /setup")
+		return
+	}
+	var req struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+	}
+	if err := decode(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "请求格式错误")
+		return
+	}
+	uid, name, err := s.Store.Authenticate(strings.TrimSpace(req.Username), req.Password)
+	if err != nil {
+		s.Store.Audit(req.Username, "login_failed", "", "密码错误", clientIP(r))
+		writeError(w, http.StatusUnauthorized, "账号或密码不正确")
+		return
+	}
+	s.Store.Audit(req.Username, "login", "", "App 登录", clientIP(r))
+	writeJSON(w, http.StatusOK, map[string]any{
+		"token": store.SignToken(s.Config.Secret, uid, 30*24*time.Hour),
+		"name":  name,
+	})
+}
+
+func (s *Server) handleDevices(w http.ResponseWriter, r *http.Request, uid int64) {
+	devices, err := s.Store.ListDevices(uid)
+	if err != nil {
+		writeError(w, 500, "读取设备失败")
+		return
+	}
+	if devices == nil {
+		devices = []model.Device{}
+	}
+	writeJSON(w, 200, map[string]any{"devices": devices})
+}
+
+func (s *Server) handleDevice(w http.ResponseWriter, r *http.Request, uid int64) {
+	dev, err := s.Store.Device(r.PathValue("id"))
+	if err != nil || dev.UserID != uid {
+		writeError(w, 404, "设备不存在")
+		return
+	}
+	policy, _ := s.Store.Policy(dev.ID)
+	writeJSON(w, 200, map[string]any{"device": dev, "policy": policy})
+}
+
+func (s *Server) handleUpdatePolicy(w http.ResponseWriter, r *http.Request, uid int64) {
+	dev, err := s.Store.Device(r.PathValue("id"))
+	if err != nil || dev.UserID != uid {
+		writeError(w, 404, "设备不存在")
+		return
+	}
+	var p model.Policy
+	if err := decode(r, &p); err != nil {
+		writeError(w, 400, "策略格式错误")
+		return
+	}
+	if err := s.Store.SavePolicy(dev.ID, p); err != nil {
+		writeError(w, 500, "保存失败")
+		return
+	}
+	s.Store.AddEvent(dev.ID, "policy", "", "家长更新了管控策略")
+	s.Store.Audit("parent", "policy_update", dev.Name, "App 端保存策略", clientIP(r))
+	s.Hub.Publish(dev.ID, map[string]any{"type": "sync"})
+	saved, _ := s.Store.Policy(dev.ID)
+	writeJSON(w, 200, map[string]any{"policy": saved})
+}
+
+func (s *Server) handleCommand(w http.ResponseWriter, r *http.Request, uid int64) {
+	dev, err := s.Store.Device(r.PathValue("id"))
+	if err != nil || dev.UserID != uid {
+		writeError(w, 404, "设备不存在")
+		return
+	}
+	var req struct {
+		Type    string `json:"type"`
+		Payload string `json:"payload"`
+	}
+	if err := decode(r, &req); err != nil {
+		writeError(w, 400, "请求格式错误")
+		return
+	}
+	if err := s.pushCommand(dev, req.Type, clientIP(r)); err != nil {
+		writeError(w, 500, "下发失败")
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+// pushCommand 统一处理：入库、审计、通过 WebSocket 秒级推送给设备。
+func (s *Server) pushCommand(dev model.Device, typ, ip string) error {
+	if err := s.Store.PushCommand(dev.ID, typ, ""); err != nil {
+		return err
+	}
+	s.Store.AddEvent(dev.ID, "command", "", "家长下发指令："+typ)
+	s.Store.Audit("parent", "command:"+typ, dev.Name, "远程指令", ip)
+	s.Hub.Publish(dev.ID, map[string]any{"type": "sync"})
+	return nil
+}
+
+func (s *Server) handleUsage(w http.ResponseWriter, r *http.Request, uid int64) {
+	dev, err := s.Store.Device(r.PathValue("id"))
+	if err != nil || dev.UserID != uid {
+		writeError(w, 404, "设备不存在")
+		return
+	}
+	date := r.URL.Query().Get("date")
+	if date == "" {
+		date = time.Now().Format("2006-01-02")
+	}
+	items, err := s.Store.Usage(dev.ID, date)
+	if err != nil {
+		writeError(w, 500, "读取用量失败")
+		return
+	}
+	if items == nil {
+		items = []model.UsageItem{}
+	}
+	writeJSON(w, 200, map[string]any{"date": date, "items": items})
+}
+
+func (s *Server) handlePairCode(w http.ResponseWriter, r *http.Request, uid int64) {
+	code, err := s.Store.PairCode(uid)
+	if err != nil {
+		writeError(w, 500, "生成配对码失败")
+		return
+	}
+	writeJSON(w, 200, map[string]any{"code": code})
+}
+
+/* ---------------- 被控端 API ---------------- */
+
+func (s *Server) handlePair(w http.ResponseWriter, r *http.Request) {
+	if !s.ready() {
+		writeError(w, 503, "系统尚未初始化")
+		return
+	}
+	var req struct {
+		Code        string `json:"code"`
+		Name        string `json:"name"`
+		Model       string `json:"model"`
+		SDK         int    `json:"sdk"`
+		Battery     int    `json:"battery"`
+		ChildName   string `json:"childName"`
+		Age         int    `json:"age"`
+		Grade       int    `json:"grade"`
+		InstalledAt int64  `json:"installedAt"`
+	}
+	if err := decode(r, &req); err != nil {
+		writeError(w, 400, "请求格式错误")
+		return
+	}
+	var uid int64
+	if err := s.Store.LookupPairCode(req.Code, &uid); err != nil {
+		writeError(w, 404, "配对码不正确")
+		return
+	}
+	name := req.Name
+	if name == "" {
+		name = "孩子的手机"
+	}
+	dev, token, err := s.Store.CreateDevice(uid, name, req.Model, req.SDK)
+	if err != nil {
+		writeError(w, 500, "创建设备失败")
+		return
+	}
+	if req.ChildName != "" || req.Age > 0 || req.Grade > 0 {
+		_ = s.Store.UpdateDeviceProfile(dev.ID, req.ChildName, req.Age, clampGrade(req.Grade))
+	}
+	_ = s.Store.SetAppInstalledAt(dev.ID, req.InstalledAt)
+	s.Store.TouchDevice(dev.ID, req.Battery)
+	s.Store.AddEvent(dev.ID, "pair", "", "设备完成配对")
+	s.Store.Audit("device", "pair", name, req.Model, clientIP(r))
+	writeJSON(w, 200, map[string]any{"deviceId": dev.ID, "deviceToken": token, "deviceName": dev.Name})
+}
+
+func (s *Server) handleChildPolicy(w http.ResponseWriter, r *http.Request, dev model.Device) {
+	policy, err := s.Store.Policy(dev.ID)
+	if err != nil {
+		policy = model.DefaultPolicy()
+	}
+	// 题库按孩子年级动态抽题：家长改了题库，孩子端下次同步（或 WS 推送）立刻生效
+	if policy.QuizEnabled {
+		grade := dev.Grade
+		if grade < 1 || grade > 12 {
+			grade = 6
+		}
+		if bank, err := s.Store.RandomQuestions(grade, 3); err == nil && len(bank) > 0 {
+			questions := make([]model.QuizQuestion, 0, len(bank))
+			for _, q := range bank {
+				questions = append(questions, model.QuizQuestion{
+					ID:          strconv.FormatInt(q.ID, 10),
+					Title:       q.Title,
+					Options:     q.Options,
+					AnswerIndex: q.AnswerIndex,
+				})
+			}
+			policy.Questions = questions
+		}
+	}
+	commands, _ := s.Store.PendingCommands(dev.ID)
+	if commands == nil {
+		commands = []model.Command{}
+	}
+	writeJSON(w, 200, map[string]any{
+		"policy":     policy,
+		"commands":   commands,
+		"serverNow":  time.Now().Unix(),
+		"deviceName": dev.Name,
+		"grade":      dev.Grade,
+	})
+}
+
+// handleChildProfile 接收孩子端设置向导的「年龄 / 年级」，服务端据此下发对应题库。
+func (s *Server) handleChildProfile(w http.ResponseWriter, r *http.Request, dev model.Device) {
+	var req struct {
+		ChildName   string `json:"childName"`
+		Age         int    `json:"age"`
+		Grade       int    `json:"grade"`
+		InstalledAt int64  `json:"installedAt"`
+	}
+	if err := decode(r, &req); err != nil {
+		writeError(w, 400, "请求格式错误")
+		return
+	}
+	if req.Grade < 1 || req.Grade > 12 {
+		writeError(w, 400, "年级需在 1-12 之间")
+		return
+	}
+	if req.Age < 3 || req.Age > 18 {
+		writeError(w, 400, "年龄需在 3-18 岁之间")
+		return
+	}
+	if err := s.Store.UpdateDeviceProfile(dev.ID, req.ChildName, req.Age, req.Grade); err != nil {
+		writeError(w, 500, "保存孩子资料失败")
+		return
+	}
+	_ = s.Store.SetAppInstalledAt(dev.ID, req.InstalledAt)
+	s.Store.AddEvent(dev.ID, "profile", "", "孩子资料已更新")
+	s.Store.Audit("device", "profile", dev.Name, fmt.Sprintf("age=%d grade=%d", req.Age, req.Grade), clientIP(r))
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+func (s *Server) handleChildApps(w http.ResponseWriter, r *http.Request, dev model.Device) {
+	var req struct {
+		Apps []model.InstalledApp `json:"apps"`
+	}
+	if err := decode(r, &req); err != nil {
+		writeError(w, 400, "请求格式错误")
+		return
+	}
+	if len(req.Apps) > 800 {
+		req.Apps = req.Apps[:800]
+	}
+	if err := s.Store.ReplaceApps(dev.ID, req.Apps); err != nil {
+		writeError(w, 500, "写入应用清单失败")
+		return
+	}
+	s.Store.TouchDevice(dev.ID, 0)
+	writeJSON(w, 200, map[string]any{"ok": true, "count": len(req.Apps)})
+}
+
+func (s *Server) handleDeviceApps(w http.ResponseWriter, r *http.Request, uid int64) {
+	dev, err := s.Store.Device(r.PathValue("id"))
+	if err != nil || dev.UserID != uid {
+		writeError(w, 404, "设备不存在")
+		return
+	}
+	apps, err := s.Store.Apps(dev.ID)
+	if err != nil {
+		writeError(w, 500, "读取应用清单失败")
+		return
+	}
+	if apps == nil {
+		apps = []model.InstalledApp{}
+	}
+	writeJSON(w, 200, map[string]any{"apps": apps, "grade": dev.Grade})
+}
+
+func clampGrade(grade int) int {
+	if grade < 1 || grade > 12 {
+		return 6
+	}
+	return grade
+}
+
+func (s *Server) handleChildUsage(w http.ResponseWriter, r *http.Request, dev model.Device) {
+	var rep model.UsageReport
+	if err := decode(r, &rep); err != nil {
+		writeError(w, 400, "请求格式错误")
+		return
+	}
+	if rep.Date == "" {
+		rep.Date = time.Now().Format("2006-01-02")
+	}
+	if err := s.Store.ReportUsage(dev.ID, rep); err != nil {
+		writeError(w, 500, "写入用量失败")
+		return
+	}
+	s.Store.TouchDevice(dev.ID, rep.Battery)
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+func (s *Server) handleChildEvent(w http.ResponseWriter, r *http.Request, dev model.Device) {
+	var req struct {
+		Type    string `json:"type"`
+		Package string `json:"package"`
+		Message string `json:"message"`
+	}
+	if err := decode(r, &req); err != nil {
+		writeError(w, 400, "请求格式错误")
+		return
+	}
+	s.Store.AddEvent(dev.ID, req.Type, req.Package, req.Message)
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+func (s *Server) handleChildCommands(w http.ResponseWriter, r *http.Request, dev model.Device) {
+	commands, err := s.Store.PendingCommands(dev.ID)
+	if err != nil {
+		writeError(w, 500, "读取命令失败")
+		return
+	}
+	if commands == nil {
+		commands = []model.Command{}
+	}
+	s.Store.TouchDevice(dev.ID, 0)
+	writeJSON(w, 200, map[string]any{"commands": commands})
+}
+
+func (s *Server) handleAckCommand(w http.ResponseWriter, r *http.Request, dev model.Device) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		writeError(w, 400, "命令 ID 不合法")
+		return
+	}
+	s.Store.AckCommand(id)
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+/* ---------------- 工具 ---------------- */
+
+func decode(r *http.Request, dst any) error {
+	defer r.Body.Close()
+	dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<20))
+	return dec.Decode(dst)
+}
+
+func writeJSON(w http.ResponseWriter, code int, payload any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(payload)
+}
+
+func writeError(w http.ResponseWriter, code int, msg string) {
+	writeJSON(w, code, map[string]any{"error": msg})
+}
+
+func clientIP(r *http.Request) string {
+	if v := r.Header.Get("X-Forwarded-For"); v != "" {
+		return strings.Split(v, ",")[0]
+	}
+	host := r.RemoteAddr
+	if i := strings.LastIndex(host, ":"); i > 0 {
+		host = host[:i]
+	}
+	return host
+}

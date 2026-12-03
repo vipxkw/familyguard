@@ -1,0 +1,154 @@
+package com.family.guard.parent.ui.apps
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.family.guard.data.repository.GuardRepository
+import com.family.guard.di.ServiceLocator
+import com.family.guard.domain.model.AppRule
+import com.family.guard.domain.model.Policy
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+
+data class AppRow(
+    val pkg: String,
+    val label: String,
+    val system: Boolean,
+    val locked: Boolean = false,
+    val limitMinutes: Int = 0,
+    val installedLabel: String = "",
+)
+
+sealed interface AppListUiState {
+    data object Loading : AppListUiState
+    data class Content(
+        val apps: List<AppRow>,
+        val saving: Boolean = false,
+    ) : AppListUiState
+
+    data object Empty : AppListUiState
+    data class Error(val message: String) : AppListUiState
+}
+
+class AppListViewModel(
+    application: Application,
+    private val deviceId: String,
+) : AndroidViewModel(application) {
+
+    private val repository: GuardRepository = ServiceLocator.repository
+
+    private val _state = MutableStateFlow<AppListUiState>(AppListUiState.Loading)
+    val state: StateFlow<AppListUiState> = _state
+
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message
+
+    private var policy: Policy = Policy()
+
+    init {
+        refresh()
+    }
+
+    fun refresh() {
+        viewModelScope.launch {
+            _state.value = AppListUiState.Loading
+            val detail = repository.deviceDetail(deviceId)
+            detail.onFailure {
+                _state.value = AppListUiState.Error(it.message.orEmpty())
+                return@launch
+            }
+            policy = detail.getOrNull()?.second ?: Policy()
+            repository.apps(deviceId)
+                .onSuccess { list ->
+                    if (list.isEmpty()) {
+                        _state.value = AppListUiState.Empty
+                        return@launch
+                    }
+                    val rows = list.map { app ->
+                        val rule = policy.ruleFor(app.pkg)
+                        AppRow(
+                            pkg = app.pkg,
+                            label = app.label.ifBlank { app.pkg },
+                            system = app.system,
+                            locked = rule?.locked ?: false,
+                            limitMinutes = rule?.dailyLimitMinutes ?: 0,
+                            installedLabel = formatInstalled(app.installedAt),
+                        )
+                    }
+                    _state.value = AppListUiState.Content(rows)
+                }
+                .onFailure { _state.value = AppListUiState.Error(it.message.orEmpty()) }
+        }
+    }
+
+    fun toggleLocked(pkg: String, locked: Boolean) {
+        update { rows -> rows.map { if (it.pkg == pkg) it.copy(locked = locked) else it } }
+    }
+
+    fun cycleLimit(pkg: String) {
+        val steps = listOf(0, 30, 60, 120)
+        update { rows ->
+            rows.map {
+                if (it.pkg == pkg) {
+                    val next = steps[(steps.indexOf(it.limitMinutes).coerceAtLeast(0) + 1) % steps.size]
+                    it.copy(limitMinutes = next)
+                } else {
+                    it
+                }
+            }
+        }
+    }
+
+    fun save() {
+        val current = _state.value as? AppListUiState.Content ?: return
+        if (current.saving) return
+        _state.value = current.copy(saving = true)
+        val visible = current.apps.map { it.pkg }.toSet()
+        val kept = policy.rules.filter { it.pkg !in visible }
+        val updated = current.apps
+            .filter { it.locked || it.limitMinutes > 0 }
+            .map { AppRule(it.pkg, it.label, it.limitMinutes, it.locked) }
+        viewModelScope.launch {
+            repository.updatePolicy(deviceId, policy.copy(rules = kept + updated))
+                .onSuccess {
+                    policy = it
+                    _message.value = "ok"
+                }
+                .onFailure { _message.value = "fail" }
+            _state.value = current.copy(saving = false)
+        }
+    }
+
+    fun clearMessage() {
+        _message.value = null
+    }
+
+    private fun formatInstalled(ts: Long): String {
+        if (ts <= 0L) return ""
+        return runCatching {
+            java.time.Instant.ofEpochMilli(ts)
+                .atZone(java.time.ZoneId.systemDefault())
+                .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd"))
+        }.getOrDefault("")
+    }
+
+    private fun update(block: (List<AppRow>) -> List<AppRow>) {
+        val current = _state.value as? AppListUiState.Content ?: return
+        _state.value = current.copy(apps = block(current.apps))
+    }
+
+    companion object {
+        fun factory(deviceId: String): ViewModelProvider.Factory = viewModelFactory {
+            initializer {
+                AppListViewModel(
+                    this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY]!!,
+                    deviceId,
+                )
+            }
+        }
+    }
+}

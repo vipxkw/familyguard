@@ -1,0 +1,53 @@
+{{template "head" .}}
+{{template "nav" .}}
+
+<main class="mx-auto max-w-5xl px-4 py-6">
+  <div class="mb-6 flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <h1 class="text-2xl font-semibold">设备</h1>
+      <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">共 {{len .Devices}} 台设备{{if .InstalledAt}} · 安装于 {{datetime .InstalledAt}}{{end}}</p>
+    </div>
+    <div class="rounded-2xl border border-indigo-200 bg-indigo-50 px-4 py-3 dark:border-indigo-900 dark:bg-indigo-950/40">
+      <p class="text-xs text-indigo-600 dark:text-indigo-300">配对码（在被控端输入）</p>
+      <p class="mt-1 font-mono text-xl tracking-[0.3em] text-indigo-700 dark:text-indigo-200">{{.PairCode}}</p>
+    </div>
+  </div>
+
+  {{if not .Devices}}
+  <div class="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center dark:border-slate-700 dark:bg-slate-900">
+    <p class="text-base font-medium">还没有设备</p>
+    <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">在孩子手机上安装被控端，输入上方 6 位配对码完成绑定。</p>
+  </div>
+  {{else}}
+  <div class="grid gap-3 sm:grid-cols-2">
+    {{range .Devices}}
+    <a href="/devices/{{.ID}}" class="group rounded-2xl border border-slate-200 bg-white p-5 transition hover:border-indigo-300 hover:shadow-sm dark:border-slate-800 dark:bg-slate-900 dark:hover:border-indigo-800">
+      <div class="flex items-start justify-between">
+        <div>
+          <p class="font-medium">{{.Name}}</p>
+          <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{.Model}} · Android {{.SDK}}</p>
+        </div>
+        <span class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+          <span class="size-1.5 rounded-full {{statusClass .Online}}"></span>{{statusText .Online}}
+        </span>
+      </div>
+      <div class="mt-4">
+        <div class="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+          <span>今日已用 {{minutes .TodayMinutes}}</span>
+          <span>上限 {{minutes .Limit}}</span>
+        </div>
+        <div class="mt-2 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+          <div class="h-full rounded-full bg-indigo-500" style="width: {{pct .TodayMinutes .Limit}}%"></div>
+        </div>
+      </div>
+      <div class="mt-4 flex items-center justify-between text-xs text-slate-400">
+        <span>电量 {{.Battery}}%</span>
+        <span>最近在线 {{datetime .LastSeen}}</span>
+      </div>
+    </a>
+    {{end}}
+  </div>
+  {{end}}
+</main>
+
+{{template "foot" .}}

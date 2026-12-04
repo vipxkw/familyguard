@@ -59,6 +59,12 @@ object GuardEnforcer {
     fun activateDeviceOwnerWithRoot(context: Context, onResult: (Boolean, String) -> Unit) {
         val component = ComponentName(context, GuardAdminReceiver::class.java).flattenToString()
         ChildScope.scope.launch {
+            // 先申请 root（此时才会弹授权框），拿到权限再执行 dpm
+            if (!RootShell.probe()) {
+                onResult(false, "NO_ROOT")
+                return@launch
+            }
+            runCatching { ServiceLocator.policyStore.saveRootGranted(true) }
             val output = RootShell.run("dpm set-device-owner $component")
             val owners = RootShell.run("dpm list-owners")
             val ok = output.contains("Success", ignoreCase = true) ||

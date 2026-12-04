@@ -119,5 +119,8 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.work.runtime.ktx)
 
+    // 只有被控端需要扫码配对，家长端不引这个包，少 400KB
+    "childImplementation"(libs.zxing.embedded)
+
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

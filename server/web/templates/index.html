@@ -7,9 +7,44 @@
       <h1 class="text-2xl font-semibold">设备</h1>
       <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">共 {{len .Devices}} 台设备{{if .InstalledAt}} · 安装于 {{datetime .InstalledAt}}{{end}}</p>
     </div>
-    <div class="rounded-2xl border border-indigo-200 bg-indigo-50 px-4 py-3 dark:border-indigo-900 dark:bg-indigo-950/40">
-      <p class="text-xs text-indigo-600 dark:text-indigo-300">配对码（在被控端输入）</p>
-      <p class="mt-1 font-mono text-xl tracking-[0.3em] text-indigo-700 dark:text-indigo-200">{{.PairCode}}</p>
+    <div class="flex items-center gap-2">
+      <div class="rounded-2xl border border-indigo-200 bg-indigo-50 px-4 py-3 dark:border-indigo-900 dark:bg-indigo-950/40">
+        <p class="text-xs text-indigo-600 dark:text-indigo-300">配对码（在被控端输入）</p>
+        <p class="mt-1 font-mono text-xl tracking-[0.3em] text-indigo-700 dark:text-indigo-200">{{.PairCode}}</p>
+      </div>
+      <button type="button" id="qr-open"
+              class="group flex h-[62px] flex-col items-center justify-center gap-1 rounded-2xl border border-slate-200 bg-white px-3 text-slate-600 transition hover:border-indigo-300 hover:text-indigo-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-indigo-800"
+              title="显示二维码，供被控端扫码配对">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="size-5">
+          <rect x="3" y="3" width="7" height="7" rx="1.5" />
+          <rect x="14" y="3" width="7" height="7" rx="1.5" />
+          <rect x="3" y="14" width="7" height="7" rx="1.5" />
+          <path d="M14 14h3v3h-3zM20 14v.01M14 20v.01M20 20v.01M17.5 17.5v.01" stroke-linecap="round" />
+        </svg>
+        <span class="text-[11px]">二维码</span>
+      </button>
+    </div>
+  </div>
+
+  <div id="qr-modal" class="fixed inset-0 z-30 hidden items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+    <div class="w-full max-w-xs rounded-2xl bg-white p-5 shadow-xl dark:bg-slate-900">
+      <div class="flex items-start justify-between">
+        <div>
+          <p class="font-medium">扫码配对</p>
+          <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">被控端向导最后一步选「扫码配对」</p>
+        </div>
+        <button type="button" id="qr-close" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="size-4">
+            <path d="M6 6l12 12M18 6L6 18" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
+      <div class="mt-4 grid place-items-center rounded-xl border border-slate-200 bg-white p-3">
+        <img id="qr-img" alt="配对二维码" class="size-52" width="208" height="208">
+      </div>
+      <p class="mt-3 text-center font-mono text-lg tracking-[0.3em] text-slate-800 dark:text-slate-100">{{.PairCode}}</p>
+      <p class="mt-1 break-all text-center text-[11px] text-slate-400">{{.PairBase}}</p>
+      <p class="mt-3 text-center text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">二维码里带着上面这个服务端地址，手机必须能访问它。若显示的是 localhost，请改用局域网 IP 或域名打开本页。</p>
     </div>
   </div>
 
@@ -49,5 +84,33 @@
   </div>
   {{end}}
 </main>
+
+<script>
+  (function () {
+    var modal = document.getElementById('qr-modal');
+    var img = document.getElementById('qr-img');
+    if (!modal || !img) return;
+
+    function open() {
+      // 每次打开都重新取图：配对码可能被重置，且请求地址不同生成的二维码也不同
+      img.src = '/api/paircode/qr?t=' + Date.now();
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+    function close() {
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    document.getElementById('qr-open').addEventListener('click', open);
+    document.getElementById('qr-close').addEventListener('click', close);
+    modal.addEventListener('click', function (e) {
+      if (e.target === modal) close();
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') close();
+    });
+  })();
+</script>
 
 {{template "foot" .}}

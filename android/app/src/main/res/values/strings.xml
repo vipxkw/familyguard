@@ -58,6 +58,10 @@
     <string name="child_pair_server">服务端地址</string>
     <string name="child_pair_code">6 位配对码</string>
     <string name="child_pair_name">设备名称</string>
+    <string name="child_scan_action">扫码配对</string>
+    <string name="child_scan_hint">在家长端控制台点配对码旁的「二维码」，扫一下即可自动填好服务端地址和配对码。</string>
+    <string name="child_scan_prompt">对准控制台上的配对二维码</string>
+    <string name="child_scan_invalid">二维码内容无法识别，请扫描控制台上的配对二维码</string>
     <string name="child_pair_submit">完成绑定</string>
     <string name="child_pair_hint">在家长端「设备」页可以看到配对码，手机需能访问服务端地址。</string>
     <string name="child_pair_success">绑定成功</string>
@@ -213,9 +217,14 @@
     <string name="perm_root_title">Root 权限</string>
     <string name="perm_root_desc">检测到 su 后自动启用，用于静默冻结应用。</string>
     <string name="perm_owner_title">设备所有者</string>
+    <string name="perm_owner_title_root">设备所有者（ROOT）</string>
+    <string name="owner_activate_confirm">将申请 root 权限，拿到后执行 dpm set-device-owner 把本应用设为设备所有者。这会修改系统管理状态，卸载前需要先在应用内解除管控。</string>
+    <string name="root_denied">未获得 root 权限，无法自动激活；可在电脑上执行 adb 命令</string>
+    <string name="owner_activate_failed">激活失败，设备上可能已登录账号；可改用电脑执行 adb 命令</string>
     <string name="perm_owner_desc">可静默冻结应用、禁止卸载，需先激活设备管理员。</string>
+    <string name="perm_owner_desc_no_root">当前未检测到 root，需要电脑执行一次 adb 命令；点右侧按钮复制。</string>
+    <string name="root_action_grant">去授权</string>
     <string name="owner_activate_title">激活设备所有者？</string>
-    <string name="owner_activate_confirm">将通过 root 执行 dpm set-device-owner，把本应用设为设备所有者。这会修改系统管理状态，卸载前需要先在应用内解除管控。</string>
     <string name="owner_activate_action">确认激活</string>
     <string name="owner_action_activate">去激活</string>
     <string name="owner_action_copy">复制命令</string>

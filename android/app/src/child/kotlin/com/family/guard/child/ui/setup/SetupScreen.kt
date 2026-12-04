@@ -112,6 +112,8 @@ fun SetupScreen(
                 }
 
                 val mode = current.permissions.selectedMode
+                // 有 root（已授权或存在 su）才能一键激活，否则只能复制 adb 命令
+                val ownerCanActivate = current.permissions.root || current.permissions.suPresent
 
                 item(key = "mode") {
                     SectionCard(title = stringResource(R.string.child_setup_mode_title)) {
@@ -153,7 +155,7 @@ fun SetupScreen(
                     }
                 }
 
-                if (mode == GuardMode.DEVICE_OWNER) {
+                if (mode == GuardMode.DEVICE_OWNER && !current.permissions.deviceOwner && !ownerCanActivate) {
                     item(key = "owner") {
                         SectionCard(title = stringResource(R.string.owner_title)) {
                             Column {
@@ -195,6 +197,8 @@ fun SetupScreen(
                             desc = stringResource(R.string.perm_root_desc),
                             granted = current.permissions.root,
                             onOpen = viewModel::requestRoot,
+                            actionText = if (current.permissions.root) null
+                            else stringResource(R.string.root_action_grant),
                         )
                     }
                 }
@@ -230,21 +234,20 @@ fun SetupScreen(
                 }
 
                 if (mode == GuardMode.DEVICE_OWNER) {
-                    item(key = "perm_admin") {
-                        PermissionRow(
-                            title = stringResource(R.string.perm_admin_title),
-                            desc = stringResource(R.string.perm_admin_desc),
-                            granted = current.permissions.admin,
-                            onOpen = { PermissionChecker.openAdmin(context) },
-                        )
-                    }
+                    val canActivate = current.permissions.root || current.permissions.suPresent
                     item(key = "perm_owner") {
                         PermissionRow(
-                            title = stringResource(R.string.perm_owner_title),
-                            desc = stringResource(R.string.perm_owner_desc),
+                            title = stringResource(
+                                if (canActivate) R.string.perm_owner_title_root
+                                else R.string.perm_owner_title
+                            ),
+                            desc = stringResource(
+                                if (canActivate) R.string.perm_owner_desc
+                                else R.string.perm_owner_desc_no_root
+                            ),
                             granted = current.permissions.deviceOwner,
                             onOpen = {
-                                if (current.permissions.root) {
+                                if (canActivate) {
                                     showOwnerDialog = true
                                 } else {
                                     copyToClipboard(
@@ -256,7 +259,7 @@ fun SetupScreen(
                             },
                             actionText = when {
                                 current.permissions.deviceOwner -> null
-                                current.permissions.root -> stringResource(R.string.owner_action_activate)
+                                canActivate -> stringResource(R.string.perm_open_settings)
                                 else -> stringResource(R.string.owner_action_copy)
                             },
                         )

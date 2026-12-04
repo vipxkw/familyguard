@@ -222,6 +222,7 @@ func (s *Store) migrate() error {
 		{"questions", "idx_questions_subject", "subject"},
 		{"questions", "idx_questions_enabled_grade", "enabled, grade"},
 		{"events", "idx_events_device_at", "device_id, at"},
+		{"events", "idx_events_device_id", "device_id, id"},
 		{"audit_logs", "idx_audit_at", "at"},
 	} {
 		if err := s.ensureIndex(idx.table, idx.name, idx.cols); err != nil {
@@ -704,6 +705,32 @@ func (s *Store) Events(deviceID string, limit int) ([]model.Event, error) {
 	return out, rows.Err()
 }
 
+// EventsPage 分页读取设备事件，最新的在前。
+func (s *Store) EventsPage(deviceID string, limit, offset int) ([]model.Event, error) {
+	rows, err := s.db.Query(`SELECT id,type,pkg,message,at FROM events WHERE device_id = ?
+		ORDER BY id DESC LIMIT ? OFFSET ?`, deviceID, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []model.Event
+	for rows.Next() {
+		var e model.Event
+		if err := rows.Scan(&e.ID, &e.Type, &e.Package, &e.Message, &e.At); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+// EventsCount 统计设备事件总数，用于日志分页。
+func (s *Store) EventsCount(deviceID string) (int, error) {
+	var n int
+	err := s.db.QueryRow(`SELECT COUNT(1) FROM events WHERE device_id = ?`, deviceID).Scan(&n)
+	return n, err
+}
+
 func (s *Store) PushCommand(deviceID, typ, payload string) error {
 	_, err := s.db.Exec(`INSERT INTO commands(device_id,command_type,payload,created_at) VALUES(?,?,?,?)`,
 		deviceID, typ, payload, time.Now().Unix())
@@ -869,6 +896,62 @@ func (s *Store) Apps(deviceID string) ([]model.InstalledApp, error) {
 		out = append(out, app)
 	}
 	return out, rows.Err()
+}
+
+/* ---------------- 题库 ---------------- */
+
+// AppsPage 分页读取应用清单。system 为 true 只看系统应用、false 只看用户应用、nil 表示全部。
+func (s *Store) AppsPage(deviceID string, system *bool, limit, offset int) ([]model.InstalledApp, error) {
+	order := "label COLLATE NOCASE ASC"
+	if s.driver == "mysql" {
+		order = "label ASC"
+	}
+	query := `SELECT pkg,label,is_system,version,installed_at,updated_at FROM device_apps WHERE device_id = ?`
+	args := []any{deviceID}
+	if system != nil {
+		flag := 0
+		if *system {
+			flag = 1
+		}
+		query += ` AND is_system = ?`
+		args = append(args, flag)
+	}
+	query += ` ORDER BY ` + order + ` LIMIT ? OFFSET ?`
+	args = append(args, limit, offset)
+
+	rows, err := s.db.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []model.InstalledApp
+	for rows.Next() {
+		var app model.InstalledApp
+		var sys int
+		if err := rows.Scan(&app.Package, &app.Label, &sys, &app.Version, &app.InstalledAt, &app.Reported); err != nil {
+			return nil, err
+		}
+		app.System = sys == 1
+		out = append(out, app)
+	}
+	return out, rows.Err()
+}
+
+// AppsCount 统计应用数量，口径与 AppsPage 一致。
+func (s *Store) AppsCount(deviceID string, system *bool) (int, error) {
+	query := `SELECT COUNT(1) FROM device_apps WHERE device_id = ?`
+	args := []any{deviceID}
+	if system != nil {
+		flag := 0
+		if *system {
+			flag = 1
+		}
+		query += ` AND is_system = ?`
+		args = append(args, flag)
+	}
+	var n int
+	err := s.db.QueryRow(query, args...).Scan(&n)
+	return n, err
 }
 
 /* ---------------- 题库 ---------------- */

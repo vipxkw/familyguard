@@ -28,6 +28,7 @@ func LoadTemplates(site, dir string) *Templates {
 	}
 	funcs := template.FuncMap{
 		"datetime": func(ts int64) string { return time.Unix(ts, 0).Format("01-02 15:04") },
+		"add":      func(a, b int) int { return a + b },
 		"minutes":  humanMinutes,
 		"pct": func(v, total int) int {
 			if total <= 0 {
@@ -133,6 +134,7 @@ type pageData struct {
 	User          string
 	Error         string
 	PairCode      string
+	PairBase      string
 	Devices       []deviceView
 	Device        model.Device
 	Policy        model.Policy
@@ -150,6 +152,20 @@ type pageData struct {
 	GradeLabel    string
 	BankCount     int
 	Locked        bool
+
+	// 设备详情页的标签与分页状态
+	Tab          string
+	AppType      string
+	AppPage      int
+	AppPages     int
+	AppTotal     int
+	UserAppCount int
+	SysAppCount  int
+	AppLinks     []pageLink
+	LogPage      int
+	LogPages     int
+	LogTotal     int
+	LogLinks     []pageLink
 }
 
 /* ---------------- 官网落地页 ---------------- */
@@ -279,6 +295,7 @@ func (s *Server) pageConsole(w http.ResponseWriter, r *http.Request, uid int64) 
 		User:        name,
 		Devices:     views,
 		PairCode:    code,
+		PairBase:    requestBaseURL(r),
 		Installed:   true,
 		LoggedIn:    true,
 		InstalledAt: s.Config.InstalledAt,
@@ -349,13 +366,57 @@ func (s *Server) pageDevice(w http.ResponseWriter, r *http.Request, uid int64) {
 		})
 	}
 
-	events, _ := s.Store.Events(dev.ID, 20)
-	var evs []eventView
-	for _, e := range events {
-		evs = append(evs, eventView{Type: e.Type, Package: e.Package, Message: e.Message, At: e.At})
+	// ---- 标签页与分页：应用清单按系统/非系统分开，默认只显示非系统应用 ----
+	query := r.URL.Query()
+	tab := query.Get("tab")
+	switch tab {
+	case "apps", "rules", "apprules", "schedules", "usage", "logs":
+	default:
+		tab = "apps"
+	}
+	appType := query.Get("appType")
+	if appType != "system" {
+		appType = "user"
+	}
+	systemOnly := appType == "system"
+	var sysFilter *bool
+	if systemOnly {
+		v := true
+		sysFilter = &v
+	} else {
+		v := false
+		sysFilter = &v
 	}
 
-	apps, _ := s.Store.Apps(dev.ID)
+	appPage := atoiDefault(query.Get("appPage"), 1)
+	appTotal, _ := s.Store.AppsCount(dev.ID, sysFilter)
+	appPages := pageCount(appTotal, deviceAppPageSize)
+	appPage = clampPage(appPage, appPages)
+	apps, _ := s.Store.AppsPage(dev.ID, sysFilter, deviceAppPageSize, (appPage-1)*deviceAppPageSize)
+	userAppTotal, _ := s.Store.AppsCount(dev.ID, boolPtr(false))
+	sysAppTotal, _ := s.Store.AppsCount(dev.ID, boolPtr(true))
+
+	deviceBase := "/devices/" + dev.ID
+	appHref := func(n int) string {
+		return fmt.Sprintf("%s?tab=apps&appType=%s&appPage=%d#tab-apps", deviceBase, appType, n)
+	}
+	appLinks := pageLinks(appPage, appPages, appHref)
+
+	logPage := atoiDefault(query.Get("logPage"), 1)
+	logTotal, _ := s.Store.EventsCount(dev.ID)
+	logPages := pageCount(logTotal, deviceLogPageSize)
+	logPage = clampPage(logPage, logPages)
+	var evsPaged []eventView
+	if pageEvents, err := s.Store.EventsPage(dev.ID, deviceLogPageSize, (logPage-1)*deviceLogPageSize); err == nil {
+		for _, e := range pageEvents {
+			evsPaged = append(evsPaged, eventView{Type: e.Type, Package: e.Package, Message: e.Message, At: e.At})
+		}
+	}
+	logHref := func(n int) string {
+		return fmt.Sprintf("%s?tab=logs&logPage=%d#tab-logs", deviceBase, n)
+	}
+	logLinks := pageLinks(logPage, logPages, logHref)
+
 	gradeLabel := gradeName(dev.Grade)
 	bankCount := 0
 	if dev.Grade >= 1 && dev.Grade <= 12 {
@@ -372,7 +433,7 @@ func (s *Server) pageDevice(w http.ResponseWriter, r *http.Request, uid int64) {
 		Policy:        policy,
 		Usage:         usage,
 		Totals:        totalViews,
-		Events:        evs,
+		Events:        evsPaged,
 		QuestionsJSON: "",
 		Today:         today,
 		PinSet:        policy.AppPasswordHash != "" || policy.AppPassword != "",
@@ -380,6 +441,18 @@ func (s *Server) pageDevice(w http.ResponseWriter, r *http.Request, uid int64) {
 		Apps:          apps,
 		GradeLabel:    gradeLabel,
 		BankCount:     bankCount,
+		Tab:           tab,
+		AppType:       appType,
+		AppPage:       appPage,
+		AppPages:      appPages,
+		AppTotal:      appTotal,
+		UserAppCount:  userAppTotal,
+		SysAppCount:   sysAppTotal,
+		AppLinks:      appLinks,
+		LogPage:       logPage,
+		LogPages:      logPages,
+		LogTotal:      logTotal,
+		LogLinks:      logLinks,
 	}
 	if err := s.Templates.tpl.ExecuteTemplate(w, "device.html", data); err != nil {
 		http.Error(w, err.Error(), 500)
@@ -387,7 +460,6 @@ func (s *Server) pageDevice(w http.ResponseWriter, r *http.Request, uid int64) {
 }
 
 /* ---------------- 表单动作 ---------------- */
-
 func (s *Server) actionSavePolicy(w http.ResponseWriter, r *http.Request, uid int64) {
 	dev, err := s.Store.Device(r.PathValue("id"))
 	if err != nil || dev.UserID != uid {

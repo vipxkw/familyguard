@@ -39,6 +39,39 @@ object RootShell {
     /** 保留旧语义：已缓存就直接返回，未缓存才探测（调用方需确认这是在用户操作路径上）。 */
     fun isAvailable(): Boolean = if (probed) cached else probe()
 
+    @Volatile
+    private var suPresent: Boolean? = null
+
+    /**
+     * 只判断设备上有没有 su 可执行文件，**不会弹授权框**（不执行 su）。
+     * 用来决定「设备所有者」这一行显示「去激活」还是「复制命令」。
+     */
+    fun hasSuBinary(): Boolean {
+        suPresent?.let { return it }
+        val byWhich = runCatching {
+            val p = ProcessBuilder("which", "su").redirectErrorStream(true).start()
+            val out = p.inputStream.bufferedReader().use { it.readText() }
+            p.waitFor(2, TimeUnit.SECONDS)
+            out.isNotBlank()
+        }.getOrDefault(false)
+        val byPath = SU_PATHS.any { java.io.File(it).exists() }
+        val found = byWhich || byPath
+        suPresent = found
+        return found
+    }
+
+    /** 是否有可用的 root 能力：已授权，或者至少存在 su（点一下就能申请）。 */
+    fun rootCapable(): Boolean = cachedAvailable() || hasSuBinary()
+
+    private val SU_PATHS = listOf(
+        "/system/bin/su",
+        "/system/xbin/su",
+        "/sbin/su",
+        "/vendor/bin/su",
+        "/debug_ramdisk/su",
+        "/data/adb/magisk",
+    )
+
     fun run(command: String): String {
         return try {
             val process = ProcessBuilder("su", "-c", command)

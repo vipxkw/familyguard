@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/csv"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -412,7 +413,7 @@ func (s *Server) actionAppRule(w http.ResponseWriter, r *http.Request, uid int64
 	label := strings.TrimSpace(r.FormValue("label"))
 	action := r.FormValue("action")
 	if pkg == "" {
-		http.Redirect(w, r, "/devices/"+dev.ID+"#apps", http.StatusSeeOther)
+		http.Redirect(w, r, backToApps(r, dev.ID), http.StatusSeeOther)
 		return
 	}
 	policy, _ := s.Store.Policy(dev.ID)
@@ -478,5 +479,18 @@ func (s *Server) actionAppRule(w http.ResponseWriter, r *http.Request, uid int64
 	s.Store.AddEvent(dev.ID, "policy", pkg, "应用规则变更："+action)
 	s.Store.Audit("parent", "app_rule:"+action, dev.Name, pkg, clientIP(r))
 	s.Hub.Publish(dev.ID, map[string]any{"type": "sync"})
-	http.Redirect(w, r, "/devices/"+dev.ID+"#apps", http.StatusSeeOther)
+	http.Redirect(w, r, backToApps(r, dev.ID), http.StatusSeeOther)
+}
+
+// backToApps 让应用清单里的操作回到原来的页签和页码，而不是跳回第一页。
+func backToApps(r *http.Request, deviceID string) string {
+	appType := r.FormValue("appType")
+	if appType != "system" {
+		appType = "user"
+	}
+	page := atoiDefault(r.FormValue("appPage"), 1)
+	if page < 1 {
+		page = 1
+	}
+	return fmt.Sprintf("/devices/%s?tab=apps&appType=%s&appPage=%d#tab-apps", deviceID, appType, page)
 }

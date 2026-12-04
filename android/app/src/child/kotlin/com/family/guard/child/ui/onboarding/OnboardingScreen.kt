@@ -43,6 +43,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -52,6 +53,8 @@ import com.family.guard.domain.model.GuardMode
 import com.family.guard.ui.components.ConfirmActionDialog
 import com.family.guard.ui.components.copyToClipboard
 import com.family.guard.ui.components.ErrorState
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import com.family.guard.ui.components.GuardTopBar
 import com.family.guard.ui.components.LoadingState
 
@@ -130,6 +133,7 @@ fun OnboardingScreen(
                                 onServer = viewModel::onServerChange,
                                 onCode = viewModel::onCodeChange,
                                 onDeviceName = viewModel::onDeviceNameChange,
+                                onScan = { viewModel.onScan(it) },
                             )
                         }
                     }
@@ -317,18 +321,15 @@ private fun ModeStep(
             )
         }
         if (mode == GuardMode.DEVICE_OWNER) {
-            // 步骤一：设备管理员 —— 走系统弹窗，用户点「激活」才生效
+            // 有 root 就一键激活：确认框 → 申请 root → 执行 dpm；没有 root 才复制命令
+            val canActivate = state.root || state.suPresent
             PermissionLine(
-                title = stringResource(R.string.perm_admin_title),
-                granted = state.admin,
-                onClick = { PermissionChecker.openAdmin(context) },
-            )
-            // 步骤二：设备所有者 —— 有 root 则确认后执行；没有 root 则复制 adb 命令
-            PermissionLine(
-                title = stringResource(R.string.perm_owner_title),
+                title = stringResource(
+                    if (canActivate) R.string.perm_owner_title_root else R.string.perm_owner_title
+                ),
                 granted = state.deviceOwner,
                 onClick = {
-                    if (state.root) {
+                    if (canActivate) {
                         onActivateOwner()
                     } else {
                         copyToClipboard(
@@ -340,7 +341,7 @@ private fun ModeStep(
                 },
                 actionText = when {
                     state.deviceOwner -> null
-                    state.root -> stringResource(R.string.owner_action_activate)
+                    canActivate -> stringResource(R.string.perm_open_settings)
                     else -> stringResource(R.string.owner_action_copy)
                 },
             )
@@ -351,6 +352,7 @@ private fun ModeStep(
                 title = stringResource(R.string.perm_root_title),
                 granted = state.root,
                 onClick = onRequestRoot,
+                actionText = if (state.root) null else stringResource(R.string.root_action_grant),
             )
         }
         PermissionLine(
@@ -487,7 +489,14 @@ private fun PairStep(
     onServer: (String) -> Unit,
     onCode: (String) -> Unit,
     onDeviceName: (String) -> Unit,
+    onScan: (String) -> Unit,
 ) {
+    val context = LocalContext.current
+    // 扫码用的是 zxing 的独立 Activity，相机权限由它自己申请，退出后回调内容
+    val scanLauncher = rememberLauncherForActivityResult(contract = ScanContract()) { result ->
+        result.contents?.takeIf { it.isNotBlank() }?.let(onScan)
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (state.paired) {
             Text(
@@ -505,6 +514,27 @@ private fun PairStep(
         Text(
             text = stringResource(R.string.onboard_pair_hint),
             style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Button(
+            onClick = {
+                scanLauncher.launch(
+                    ScanOptions().apply {
+                        setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                        setPrompt(context.getString(R.string.child_scan_prompt))
+                        setBeepEnabled(false)
+                        setOrientationLocked(false)
+                        setBarcodeImageEnabled(false)
+                    },
+                )
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(stringResource(R.string.child_scan_action))
+        }
+        Text(
+            text = stringResource(R.string.child_scan_hint),
+            style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         OutlinedTextField(
@@ -546,5 +576,6 @@ private fun errorText(code: String): String = when (code) {
     "age" -> stringResource(R.string.onboard_invalid_age)
     "grade" -> stringResource(R.string.onboard_invalid_grade)
     "code" -> stringResource(R.string.onboard_failed)
+    "scan" -> stringResource(R.string.child_scan_invalid)
     else -> stringResource(R.string.onboard_failed)
 }

@@ -9,6 +9,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.family.guard.R
 import com.family.guard.child.admin.GuardAdminReceiver
 import com.family.guard.child.engine.GuardEnforcer
 import com.family.guard.child.engine.GuardRuntime
@@ -33,6 +34,7 @@ data class PermissionState(
     val notification: Boolean = false,
     val deviceOwner: Boolean = false,
     val root: Boolean = false,
+    val suPresent: Boolean = false,
     val modeLabel: String = "",
     val selectedMode: GuardMode? = null,
 )
@@ -74,6 +76,7 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
                     notification = PermissionChecker.hasNotificationPermission(context),
                     deviceOwner = PermissionChecker.isDeviceOwner(context),
                     root = RootShell.cachedAvailable(),
+                    suPresent = withContext(Dispatchers.IO) { RootShell.hasSuBinary() },
                     modeLabel = GuardRuntime.mode.value.name,
                     selectedMode = selected,
                 )
@@ -112,9 +115,14 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** 由家长在确认框里点「确定」后，才用 root 执行 dpm set-device-owner。 */
+    /** 由家长在确认框里点「确定」后，先申请 root，拿到权限再执行 dpm set-device-owner。 */
     fun activateDeviceOwner(onDone: (Boolean) -> Unit) {
-        GuardEnforcer.activateDeviceOwnerWithRoot(getApplication()) { ok, _ ->
+        val context = getApplication<Application>()
+        GuardEnforcer.activateDeviceOwnerWithRoot(context) { ok, message ->
+            if (!ok) {
+                val text = if (message == "NO_ROOT") R.string.root_denied else R.string.owner_activate_failed
+                android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_LONG).show()
+            }
             refresh()
             onDone(ok)
         }

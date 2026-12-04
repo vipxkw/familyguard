@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.family.guard.R
 import com.family.guard.child.engine.GuardEnforcer
 import com.family.guard.child.engine.GuardRuntime
 import com.family.guard.child.engine.PermissionChecker
@@ -42,6 +43,7 @@ sealed interface OnboardingUiState {
         val error: String? = null,
         val selectedMode: GuardMode? = null,
         val root: Boolean = false,
+        val suPresent: Boolean = false,
         val deviceOwner: Boolean = false,
     ) : OnboardingUiState
 
@@ -60,6 +62,9 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
     /** su 查询是阻塞的，缓存在这里，刷新界面时不再阻塞主线程。 */
     private var rootAvailable = false
 
+    /** 是否存在 su 可执行文件（不弹授权），决定设备所有者那一行显示「去激活」还是「复制命令」。 */
+    private var suPresent = false
+
     init {
         viewModelScope.launch {
             runCatching {
@@ -75,6 +80,9 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                     com.family.guard.child.engine.RootShell.setCached(true)
                 }
                 rootAvailable = com.family.guard.child.engine.RootShell.cachedAvailable()
+                suPresent = withContext(Dispatchers.IO) {
+                    runCatching { com.family.guard.child.engine.RootShell.hasSuBinary() }.getOrDefault(false)
+                }
                 refresh(profile, server, deviceName, repository.deviceToken() != null)
             }.onFailure { _state.value = OnboardingUiState.Error(it.message.orEmpty()) }
         }
@@ -104,6 +112,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
             error = null,
             selectedMode = GuardRuntime.selectedMode.value,
             root = rootAvailable,
+            suPresent = suPresent,
             deviceOwner = PermissionChecker.isDeviceOwner(context),
         )
     }
@@ -130,6 +139,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
             battery = PermissionChecker.isBatteryUnrestricted(context),
             deviceOwner = PermissionChecker.isDeviceOwner(context),
             root = rootAvailable,
+            suPresent = suPresent,
         )
     }
 
@@ -148,9 +158,14 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
-    /** 家长在确认框点「确定」后，才用 root 执行 dpm set-device-owner。 */
+    /** 家长在确认框点「确定」后，先申请 root，拿到权限再执行 dpm set-device-owner。 */
     fun activateDeviceOwner(onDone: (Boolean) -> Unit) {
-        GuardEnforcer.activateDeviceOwnerWithRoot(getApplication()) { ok, _ ->
+        val context = getApplication<Application>()
+        GuardEnforcer.activateDeviceOwnerWithRoot(context) { ok, message ->
+            if (!ok) {
+                val text = if (message == "NO_ROOT") R.string.root_denied else R.string.owner_activate_failed
+                android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_LONG).show()
+            }
             refreshPermissions()
             onDone(ok)
         }
@@ -181,6 +196,47 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun onDeviceNameChange(value: String) = update { it.copy(deviceName = value, error = null) }
+
+    /**
+     * 处理扫码结果。控制台二维码的内容是 `familyguard://pair?server=...&code=...`，
+     * 同时兼容只扫到 6 位配对码、或只扫到服务端地址的情况。
+     * 返回 false 表示内容认不出来，由界面提示重新扫描。
+     */
+    fun onScan(raw: String): Boolean {
+        val text = raw.trim()
+        if (text.isEmpty()) return false
+
+        var server: String? = null
+        var code: String? = null
+
+        if (text.startsWith("familyguard://", ignoreCase = true)) {
+            runCatching { android.net.Uri.parse(text) }.getOrNull()?.let { uri ->
+                server = uri.getQueryParameter("server")
+                code = uri.getQueryParameter("code")
+            }
+        }
+        // 只扫到一串 6 位数字：当作配对码
+        if (code.isNullOrBlank() && text.length == 6 && text.all { it.isDigit() }) {
+            code = text
+        }
+        // 只扫到一个网址：当作服务端地址
+        if (server.isNullOrBlank() && (text.startsWith("http://") || text.startsWith("https://"))) {
+            server = text
+        }
+        if (server.isNullOrBlank() && code.isNullOrBlank()) {
+            update { it.copy(error = "scan") }
+            return false
+        }
+
+        update { current ->
+            current.copy(
+                server = server?.trim()?.takeIf { it.isNotEmpty() } ?: current.server,
+                code = code?.filter { it.isDigit() }?.take(6)?.takeIf { it.length == 6 } ?: current.code,
+                error = null,
+            )
+        }
+        return true
+    }
 
     /** 返回 null 表示校验通过，否则返回错误码由 UI 映射文案。 */
     fun validateChildInfo(): String? {

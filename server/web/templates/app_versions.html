@@ -5,7 +5,7 @@
   <div class="mb-4">
     <h1 class="text-2xl font-semibold">App 版本与升级</h1>
     <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
-      上传 APK 后，家长端 / 孩子端启动时会自动检查；勾选「强制升级」则旧版本必须更新后才能继续使用。
+      可以直接上传 APK，也可以填写外部下载地址。家长端 / 孩子端启动时会自动检查；勾选「强制升级」则旧版本必须更新后才能继续使用。
     </p>
   </div>
 
@@ -15,8 +15,9 @@
 
   <div class="grid gap-4 lg:grid-cols-5">
     <section class="rounded-2xl border border-slate-200 bg-white p-5 lg:col-span-2 dark:border-slate-800 dark:bg-slate-900">
-      <h2 class="text-base font-semibold">上传新版本</h2>
-      <form method="post" action="/app-versions/upload" enctype="multipart/form-data" class="mt-4 space-y-3">
+      <h2 class="text-base font-semibold">发布新版本</h2>
+
+      <form id="publishForm" method="post" action="/app-versions/publish" enctype="multipart/form-data" class="mt-4 space-y-4">
         <label class="block text-sm">
           <span class="mb-1 block text-slate-600 dark:text-slate-300">端</span>
           <select name="channel" class="h-10 w-full rounded-xl border border-slate-200 px-2 text-sm dark:border-slate-700 dark:bg-slate-950">
@@ -24,6 +25,44 @@
             <option value="parent">家长端（parent）</option>
           </select>
         </label>
+
+        <div>
+          <span class="mb-1 block text-sm text-slate-600 dark:text-slate-300">来源</span>
+          <div class="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+            <label>
+              <input type="radio" name="source" value="upload" class="sr-only" checked>
+              <span class="seg">上传文件</span>
+            </label>
+            <label>
+              <input type="radio" name="source" value="link" class="sr-only">
+              <span class="seg">下载链接</span>
+            </label>
+          </div>
+        </div>
+
+        <div id="uploadBox">
+          <label id="dropzone" for="apkInput" class="dropzone">
+            <span class="grid size-10 place-items-center rounded-full bg-white text-indigo-600 ring-1 ring-slate-200 dark:bg-slate-900 dark:text-indigo-400 dark:ring-slate-700">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" class="size-5" aria-hidden="true">
+                <path d="M12 16V4m0 0 4 4m-4-4L8 8" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" stroke-linecap="round"/>
+              </svg>
+            </span>
+            <span class="text-sm font-medium">拖拽 APK 到这里</span>
+            <span class="text-xs text-slate-500 dark:text-slate-400">或点击选择文件 · 上限 64 MB</span>
+            <span id="fileName" class="hidden max-w-full truncate rounded-lg bg-white px-2 py-1 text-xs text-slate-700 ring-1 ring-slate-200 dark:bg-slate-900 dark:text-slate-200 dark:ring-slate-700"></span>
+            <input id="apkInput" name="apk" type="file" accept=".apk,application/vnd.android.package-archive" class="sr-only">
+          </label>
+        </div>
+
+        <div id="linkBox" class="hidden">
+          <label class="block text-sm">
+            <span class="mb-1 block text-slate-600 dark:text-slate-300">APK 下载地址</span>
+            <input id="downloadUrl" name="downloadUrl" type="url" inputmode="url" placeholder="https://example.com/guard-parent-1.1.0.apk" class="h-10 w-full rounded-xl border border-slate-200 px-3 text-sm dark:border-slate-700 dark:bg-slate-950">
+            <span class="mt-1 block text-[11px] leading-relaxed text-slate-400">客户端会直接下载这个地址，需能公网或局域网访问，建议以 .apk 结尾。</span>
+          </label>
+        </div>
+
         <div class="grid grid-cols-2 gap-2">
           <label class="block text-sm">
             <span class="mb-1 block text-slate-600 dark:text-slate-300">versionCode</span>
@@ -34,40 +73,40 @@
             <input name="versionName" required placeholder="1.1.0" class="h-10 w-full rounded-xl border border-slate-200 px-2 text-sm dark:border-slate-700 dark:bg-slate-950">
           </label>
         </div>
+
         <label class="block text-sm">
           <span class="mb-1 block text-slate-600 dark:text-slate-300">更新说明</span>
           <textarea name="changelog" rows="3" class="w-full rounded-xl border border-slate-200 p-2 text-sm dark:border-slate-700 dark:bg-slate-950" placeholder="修复若干问题"></textarea>
         </label>
+
         <label class="flex items-center gap-3 text-sm">
           <input type="checkbox" name="force" class="size-4 rounded border-slate-300">
           <span>强制升级（不更新不能继续使用）</span>
         </label>
-        <label class="block text-sm">
-          <span class="mb-1 block text-slate-600 dark:text-slate-300">APK 文件</span>
-          <input type="file" name="apk" accept=".apk" required class="w-full text-xs">
-        </label>
-        <button type="submit" class="h-11 w-full rounded-xl bg-indigo-600 text-sm font-medium text-white hover:bg-indigo-500">上传并发布</button>
+
+        <button id="submitBtn" type="submit" class="h-11 w-full rounded-xl bg-indigo-600 text-sm font-medium text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-60">发布</button>
       </form>
     </section>
 
     <section class="rounded-2xl border border-slate-200 bg-white p-5 lg:col-span-3 dark:border-slate-800 dark:bg-slate-900">
       <h2 class="text-base font-semibold">已发布版本</h2>
       {{if not .Versions}}
-      <p class="mt-6 text-sm text-slate-500 dark:text-slate-400">还没有上传过 APK。上传后各端会自动检查到新版本。</p>
+      <p class="mt-6 text-sm text-slate-500 dark:text-slate-400">还没有发布过版本。上传 APK 或填写下载链接后，各端会自动检查到更新。</p>
       {{else}}
       <div class="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
         {{range .Versions}}
         <div class="flex flex-wrap items-center justify-between gap-2 py-3">
-          <div>
+          <div class="min-w-0">
             <p class="text-sm font-medium">
               {{if eq .Channel "child"}}孩子端{{else}}家长端{{end}} · {{.VersionName}}
               <span class="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">code {{.VersionCode}}</span>
               {{if .Force}}<span class="ml-1 rounded bg-rose-50 px-1.5 py-0.5 text-[11px] text-rose-600 dark:bg-rose-950/40 dark:text-rose-300">强制</span>{{end}}
+              {{if .External}}<span class="ml-1 rounded bg-sky-50 px-1.5 py-0.5 text-[11px] text-sky-600 dark:bg-sky-950/40 dark:text-sky-300">外链</span>{{else}}<span class="ml-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[11px] text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-300">本站</span>{{end}}
             </p>
-            <p class="mt-1 text-[11px] text-slate-400">{{datetime .CreatedAt}} · {{if .Size}}{{megabytes .Size}}{{else}}-{{end}} · {{.URL}}</p>
+            <p class="mt-1 truncate text-[11px] text-slate-400">{{datetime .CreatedAt}} · {{if .Size}}{{megabytes .Size}}{{else}}大小未知{{end}} · {{.URL}}</p>
           </div>
-          <div class="flex items-center gap-2">
-            <a href="{{.URL}}" class="rounded-lg border border-slate-200 px-2 py-1 text-[11px] hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800">下载</a>
+          <div class="flex shrink-0 items-center gap-2">
+            <a href="{{.URL}}" {{if .External}}target="_blank" rel="noopener"{{end}} class="rounded-lg border border-slate-200 px-2 py-1 text-[11px] hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800">下载</a>
             <form method="post" action="/app-versions/{{.ID}}/delete" onsubmit="return confirm('删除该版本记录？（不会删除已下载的 APK 文件）')">
               <button class="rounded-lg border border-rose-200 px-2 py-1 text-[11px] text-rose-600 hover:bg-rose-50 dark:border-rose-900 dark:hover:bg-rose-950/40">删除</button>
             </form>
@@ -80,5 +119,86 @@
     </section>
   </div>
 </main>
+
+<script>
+(function () {
+  var form = document.getElementById('publishForm');
+  if (!form) return;
+  var uploadBox = document.getElementById('uploadBox');
+  var linkBox = document.getElementById('linkBox');
+  var apk = document.getElementById('apkInput');
+  var urlInput = document.getElementById('downloadUrl');
+  var drop = document.getElementById('dropzone');
+  var fileLabel = document.getElementById('fileName');
+  var submit = document.getElementById('submitBtn');
+
+  function currentSource() {
+    var checked = form.querySelector('input[name="source"]:checked');
+    return checked ? checked.value : 'upload';
+  }
+
+  function syncMode() {
+    var isUpload = currentSource() === 'upload';
+    uploadBox.classList.toggle('hidden', !isUpload);
+    linkBox.classList.toggle('hidden', isUpload);
+    apk.disabled = !isUpload;
+    urlInput.disabled = isUpload;
+  }
+
+  Array.prototype.forEach.call(form.querySelectorAll('input[name="source"]'), function (r) {
+    r.addEventListener('change', syncMode);
+  });
+  syncMode();
+
+  function showFile() {
+    var f = apk.files && apk.files[0];
+    if (!f) {
+      fileLabel.classList.add('hidden');
+      fileLabel.textContent = '';
+      return;
+    }
+    fileLabel.textContent = f.name + ' · ' + (f.size / 1048576).toFixed(1) + ' MB';
+    fileLabel.classList.remove('hidden');
+  }
+  apk.addEventListener('change', showFile);
+
+  ['dragenter', 'dragover'].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      drop.classList.add('is-drag');
+    });
+  });
+  ['dragleave', 'dragend'].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) {
+      e.preventDefault();
+      drop.classList.remove('is-drag');
+    });
+  });
+
+  drop.addEventListener('drop', function (e) {
+    e.preventDefault();
+    e.stopPropagation();
+    drop.classList.remove('is-drag');
+    var files = e.dataTransfer && e.dataTransfer.files;
+    if (!files || !files.length) return;
+    if (!/\.apk$/i.test(files[0].name)) {
+      fileLabel.textContent = '只支持 .apk 文件';
+      fileLabel.classList.remove('hidden');
+      apk.value = '';
+      return;
+    }
+    var dt = new DataTransfer();
+    dt.items.add(files[0]);
+    apk.files = dt.files;
+    showFile();
+  });
+
+  form.addEventListener('submit', function () {
+    submit.disabled = true;
+    submit.textContent = '发布中…';
+  });
+})();
+</script>
 
 {{template "foot" .}}

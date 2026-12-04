@@ -4,6 +4,7 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -20,6 +21,19 @@ func gradeName(grade int) string {
 	return names[grade]
 }
 
+type pageLink struct {
+	Num     int
+	Href    string
+	Current bool
+	Gap     bool
+}
+
+type sizeLink struct {
+	Value   int
+	Href    string
+	Current bool
+}
+
 type questionsData struct {
 	Site       string
 	Title      string
@@ -30,6 +44,16 @@ type questionsData struct {
 	Subjects   []string
 	Counts     map[string]int
 	Total      int
+	Filtered   int
+	Page       int
+	Pages      int
+	PageSize   int
+	Links      []pageLink
+	Sizes      []sizeLink
+	PrevHref   string
+	NextHref   string
+	HasPrev    bool
+	HasNext    bool
 	Questions  []model.BankQuestion
 	Error      string
 }
@@ -71,11 +95,40 @@ func (s *Server) pageCoverage(w http.ResponseWriter, r *http.Request, uid int64)
 	}
 }
 
+// questionPageSize 是题库列表的默认每页条数。
+const questionPageSize = 10
+
 func (s *Server) pageQuestions(w http.ResponseWriter, r *http.Request, uid int64) {
 	name, _ := s.Store.User(uid)
-	grade := atoiDefault(r.URL.Query().Get("grade"), 0)
-	subject := strings.TrimSpace(r.URL.Query().Get("subject"))
-	list, err := s.Store.Questions(grade, subject)
+	query := r.URL.Query()
+	grade := atoiDefault(query.Get("grade"), 0)
+	subject := strings.TrimSpace(query.Get("subject"))
+
+	pageSize := atoiDefault(query.Get("size"), questionPageSize)
+	switch pageSize {
+	case 10, 20, 50, 100:
+	default:
+		pageSize = questionPageSize
+	}
+
+	filtered, err := s.Store.QuestionsCount(grade, subject)
+	if err != nil {
+		http.Error(w, "读取题库失败", 500)
+		return
+	}
+	pages := (filtered + pageSize - 1) / pageSize
+	if pages < 1 {
+		pages = 1
+	}
+	page := atoiDefault(query.Get("page"), 1)
+	if page < 1 {
+		page = 1
+	}
+	if page > pages {
+		page = pages
+	}
+
+	list, err := s.Store.QuestionsPage(grade, subject, pageSize, (page-1)*pageSize)
 	if err != nil {
 		http.Error(w, "读取题库失败", 500)
 		return
@@ -89,6 +142,60 @@ func (s *Server) pageQuestions(w http.ResponseWriter, r *http.Request, uid int64
 	if subject != "" {
 		label += " · " + subject
 	}
+
+	// 分页链接统一由这里拼，保证 grade / subject / size 不丢
+	buildURL := func(pageNum, size int) string {
+		v := url.Values{}
+		if grade > 0 {
+			v.Set("grade", strconv.Itoa(grade))
+		}
+		if subject != "" {
+			v.Set("subject", subject)
+		}
+		if size != questionPageSize {
+			v.Set("size", strconv.Itoa(size))
+		}
+		if pageNum > 1 {
+			v.Set("page", strconv.Itoa(pageNum))
+		}
+		if q := v.Encode(); q != "" {
+			return "/questions?" + q
+		}
+		return "/questions"
+	}
+
+	links := make([]pageLink, 0, 9)
+	addPage := func(n int) {
+		links = append(links, pageLink{Num: n, Href: buildURL(n, pageSize), Current: n == page})
+	}
+	start, end := page-2, page+2
+	if start < 1 {
+		start = 1
+	}
+	if end > pages {
+		end = pages
+	}
+	if start > 1 {
+		addPage(1)
+		if start > 2 {
+			links = append(links, pageLink{Gap: true})
+		}
+	}
+	for n := start; n <= end; n++ {
+		addPage(n)
+	}
+	if end < pages {
+		if end < pages-1 {
+			links = append(links, pageLink{Gap: true})
+		}
+		addPage(pages)
+	}
+
+	sizes := make([]sizeLink, 0, 4)
+	for _, sz := range []int{10, 20, 50, 100} {
+		sizes = append(sizes, sizeLink{Value: sz, Href: buildURL(1, sz), Current: sz == pageSize})
+	}
+
 	data := questionsData{
 		Site:       fallbackSite(s.Config.SiteName),
 		Title:      "题库",
@@ -99,6 +206,16 @@ func (s *Server) pageQuestions(w http.ResponseWriter, r *http.Request, uid int64
 		Subjects:   []string{"语文", "数学", "英语", "历史", "地理", "物理", "化学", "生物", "政治"},
 		Counts:     counts,
 		Total:      total,
+		Filtered:   filtered,
+		Page:       page,
+		Pages:      pages,
+		PageSize:   pageSize,
+		Links:      links,
+		Sizes:      sizes,
+		PrevHref:   buildURL(page-1, pageSize),
+		NextHref:   buildURL(page+1, pageSize),
+		HasPrev:    page > 1,
+		HasNext:    page < pages,
 		Questions:  list,
 	}
 	if err := s.Templates.tpl.ExecuteTemplate(w, "questions.html", data); err != nil {
@@ -236,6 +353,27 @@ func (s *Server) downloadQuestionTemplate(w http.ResponseWriter, r *http.Request
 		"3,语文,统编版2024,“春”的部首是？,日,三,人,大,0\n"))
 }
 
+// backToQuestions 让增删改之后回到原来的筛选与页码，避免每次操作都跳回第一页。
+func backToQuestions(r *http.Request) string {
+	v := url.Values{}
+	if g := r.FormValue("grade"); g != "" && g != "0" {
+		v.Set("grade", g)
+	}
+	if s := r.FormValue("subject"); s != "" {
+		v.Set("subject", s)
+	}
+	if p := r.FormValue("page"); p != "" && p != "1" {
+		v.Set("page", p)
+	}
+	if sz := r.FormValue("size"); sz != "" && sz != "10" {
+		v.Set("size", sz)
+	}
+	if q := v.Encode(); q != "" {
+		return "/questions?" + q
+	}
+	return "/questions"
+}
+
 func (s *Server) actionDeleteQuestion(w http.ResponseWriter, r *http.Request, uid int64) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
@@ -246,7 +384,7 @@ func (s *Server) actionDeleteQuestion(w http.ResponseWriter, r *http.Request, ui
 	_ = s.Store.DeleteQuestion(id)
 	s.Store.Audit("parent", "question_delete", strconv.FormatInt(id, 10), "", clientIP(r))
 	s.Hub.Broadcast(map[string]any{"type": "sync"})
-	http.Redirect(w, r, "/questions?grade="+r.FormValue("grade"), http.StatusSeeOther)
+	http.Redirect(w, r, backToQuestions(r), http.StatusSeeOther)
 }
 
 func (s *Server) actionToggleQuestion(w http.ResponseWriter, r *http.Request, uid int64) {
@@ -259,7 +397,7 @@ func (s *Server) actionToggleQuestion(w http.ResponseWriter, r *http.Request, ui
 	enabled := r.FormValue("enabled") == "1"
 	_ = s.Store.SetQuestionEnabled(id, enabled)
 	s.Hub.Broadcast(map[string]any{"type": "sync"})
-	http.Redirect(w, r, "/questions?grade="+r.FormValue("grade"), http.StatusSeeOther)
+	http.Redirect(w, r, backToQuestions(r), http.StatusSeeOther)
 }
 
 // actionAppRule 从「已安装应用」列表一键生成规则，避免手抄包名。

@@ -359,8 +359,9 @@ func (s *Server) pageDevice(w http.ResponseWriter, r *http.Request, uid int64) {
 	gradeLabel := gradeName(dev.Grade)
 	bankCount := 0
 	if dev.Grade >= 1 && dev.Grade <= 12 {
-		if bank, err := s.Store.Questions(dev.Grade, ""); err == nil {
-			bankCount = len(bank)
+		// 只要题量，不要拉全表——题库上万条时这里原本会把整年级的题都读进内存
+		if n, err := s.Store.QuestionsCount(dev.Grade, ""); err == nil {
+			bankCount = n
 		}
 	}
 	data := pageData{

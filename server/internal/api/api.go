@@ -87,7 +87,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /devices/{id}/command", s.withBrowserUser(s.actionCommand))
 	mux.HandleFunc("GET /audit", s.withBrowserUser(s.pageAudit))
 	mux.HandleFunc("GET /app-versions", s.withBrowserUser(s.pageAppVersions))
-	mux.HandleFunc("POST /app-versions/upload", s.withBrowserUser(s.actionUploadVersion))
+	mux.HandleFunc("POST /app-versions/publish", s.withBrowserUser(s.actionPublishVersion))
+	mux.HandleFunc("POST /app-versions/upload", s.withBrowserUser(s.actionPublishVersion))
 	mux.HandleFunc("POST /app-versions/{id}/delete", s.withBrowserUser(s.actionDeleteVersion))
 	mux.HandleFunc("GET /api/app/latest", s.handleLatestAppVersion)
 	mux.HandleFunc("GET /questions", s.withBrowserUser(s.pageQuestions))
@@ -343,12 +344,11 @@ func (s *Server) handleChildPolicy(w http.ResponseWriter, r *http.Request, dev m
 	if err != nil {
 		policy = model.DefaultPolicy()
 	}
-	// 题库按孩子年级动态抽题：家长改了题库，孩子端下次同步（或 WS 推送）立刻生效
-	if policy.QuizEnabled {
+	// 题库按孩子年级动态抽题：家长改了题库，孩子端下次同步（或 WS 推送）立刻生效。
+	// 每次只下发本年级的 3 道题，不打包整个题库；年级未设置时不下发，
+	// 由孩子端走引导流程补资料，避免给低年级塞高年级的题。
+	if policy.QuizEnabled && dev.Grade >= 1 && dev.Grade <= 12 {
 		grade := dev.Grade
-		if grade < 1 || grade > 12 {
-			grade = 6
-		}
 		if bank, err := s.Store.RandomQuestions(grade, 3); err == nil && len(bank) > 0 {
 			questions := make([]model.QuizQuestion, 0, len(bank))
 			for _, q := range bank {

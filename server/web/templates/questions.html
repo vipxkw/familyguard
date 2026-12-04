@@ -6,7 +6,7 @@
     <div>
       <h1 class="text-2xl font-semibold">题库</h1>
       <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
-        {{.GradeLabel}} · 当前筛选 {{len .Questions}} 题 · 全库 {{.Total}} 题
+        {{.GradeLabel}} · 筛选 {{.Filtered}} 题 · 全库 {{.Total}} 题
       </p>
     </div>
     <span class="rounded-full bg-indigo-50 px-3 py-1 text-xs text-indigo-600 dark:bg-indigo-950/40 dark:text-indigo-300">
@@ -109,11 +109,17 @@
             <div class="flex items-center justify-end gap-1">
               <form method="post" action="/questions/{{.ID}}/toggle">
                 <input type="hidden" name="grade" value="{{$.Grade}}">
+                <input type="hidden" name="subject" value="{{$.Subject}}">
+                <input type="hidden" name="page" value="{{$.Page}}">
+                <input type="hidden" name="size" value="{{$.PageSize}}">
                 <input type="hidden" name="enabled" value="{{if .Enabled}}0{{else}}1{{end}}">
                 <button class="rounded-lg border border-slate-200 px-2 py-1 text-[11px] hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800">{{if .Enabled}}停用{{else}}启用{{end}}</button>
               </form>
               <form method="post" action="/questions/{{.ID}}/delete" onsubmit="return confirm('确认删除这道题？')">
                 <input type="hidden" name="grade" value="{{$.Grade}}">
+                <input type="hidden" name="subject" value="{{$.Subject}}">
+                <input type="hidden" name="page" value="{{$.Page}}">
+                <input type="hidden" name="size" value="{{$.PageSize}}">
                 <button class="rounded-lg border border-rose-200 px-2 py-1 text-[11px] text-rose-600 hover:bg-rose-50 dark:border-rose-900 dark:hover:bg-rose-950/40">删除</button>
               </form>
             </div>
@@ -122,6 +128,39 @@
         {{end}}
       </tbody>
     </table>
+
+    <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-4 py-3 dark:border-slate-800">
+      <div class="flex flex-wrap items-center gap-1">
+        {{if .HasPrev}}
+        <a href="{{.PrevHref}}" class="rounded-lg border border-slate-200 px-2 py-1 text-xs text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">上一页</a>
+        {{else}}
+        <span class="rounded-lg border border-slate-100 px-2 py-1 text-xs text-slate-300 dark:border-slate-800 dark:text-slate-600">上一页</span>
+        {{end}}
+
+        {{range .Links}}
+          {{if .Gap}}
+          <span class="px-1 text-xs text-slate-400">…</span>
+          {{else}}
+          <a href="{{.Href}}" class="min-w-7 rounded-lg px-2 py-1 text-center text-xs {{if .Current}}bg-indigo-600 text-white{{else}}border border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800{{end}}">{{.Num}}</a>
+          {{end}}
+        {{end}}
+
+        {{if .HasNext}}
+        <a href="{{.NextHref}}" class="rounded-lg border border-slate-200 px-2 py-1 text-xs text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">下一页</a>
+        {{else}}
+        <span class="rounded-lg border border-slate-100 px-2 py-1 text-xs text-slate-300 dark:border-slate-800 dark:text-slate-600">下一页</span>
+        {{end}}
+      </div>
+
+      <div class="flex items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400">
+        <span>第 {{.Page}} / {{.Pages}} 页 · 共 {{.Filtered}} 题</span>
+        <span class="flex items-center gap-1">每页
+          {{range .Sizes}}
+          <a href="{{.Href}}" class="rounded-md px-1.5 py-0.5 {{if .Current}}bg-indigo-50 text-indigo-600 dark:bg-indigo-950/40 dark:text-indigo-300{{else}}hover:bg-slate-100 dark:hover:bg-slate-800{{end}}">{{.Value}}</a>
+          {{end}}
+        </span>
+      </div>
+    </div>
     {{end}}
   </div>
 </main>

@@ -216,7 +216,38 @@ func (s *Store) migrate() error {
 	if err := s.ensureColumn("device_apps", "installed_at", "BIGINT NOT NULL DEFAULT 0"); err != nil {
 		return err
 	}
+	// 题库准备扩到数万条，分页查询 / 按年级抽题 / 列表排序都要走索引，否则会全表扫描。
+	for _, idx := range []struct{ table, name, cols string }{
+		{"questions", "idx_questions_grade_id", "grade, id"},
+		{"questions", "idx_questions_subject", "subject"},
+		{"questions", "idx_questions_enabled_grade", "enabled, grade"},
+		{"events", "idx_events_device_at", "device_id, at"},
+		{"audit_logs", "idx_audit_at", "at"},
+	} {
+		if err := s.ensureIndex(idx.table, idx.name, idx.cols); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+// ensureIndex 幂等建索引：SQLite 用 IF NOT EXISTS，MySQL 先查 information_schema。
+func (s *Store) ensureIndex(table, name, columns string) error {
+	if s.driver == "mysql" {
+		var cnt int
+		err := s.db.QueryRow(`SELECT COUNT(1) FROM information_schema.statistics
+			WHERE table_schema = DATABASE() AND table_name = ? AND index_name = ?`, table, name).Scan(&cnt)
+		if err != nil {
+			return err
+		}
+		if cnt > 0 {
+			return nil
+		}
+		_, err = s.db.Exec(`CREATE INDEX ` + name + ` ON ` + table + `(` + columns + `)`)
+		return err
+	}
+	_, err := s.db.Exec(`CREATE INDEX IF NOT EXISTS ` + name + ` ON ` + table + `(` + columns + `)`)
+	return err
 }
 
 // ensureColumn 在 SQLite / MySQL 下都能安全补列。
@@ -925,8 +956,8 @@ func (s *Store) SetQuestionEnabled(id int64, enabled bool) error {
 	return err
 }
 
-func (s *Store) Questions(grade int, subject string) ([]model.BankQuestion, error) {
-	query := `SELECT id,grade,subject,edition,title,options,answer_index,enabled,created_at FROM questions`
+// questionFilter 拼出「年级 + 科目」的 WHERE 片段，供分页查询与计数共用。
+func questionFilter(grade int, subject string) (string, []any) {
 	var conditions []string
 	var args []any
 	if grade > 0 {
@@ -937,11 +968,33 @@ func (s *Store) Questions(grade int, subject string) ([]model.BankQuestion, erro
 		conditions = append(conditions, "subject = ?")
 		args = append(args, subject)
 	}
-	if len(conditions) > 0 {
-		query += " WHERE " + strings.Join(conditions, " AND ")
+	if len(conditions) == 0 {
+		return "", nil
 	}
-	query += ` ORDER BY grade ASC, id DESC`
+	return " WHERE " + strings.Join(conditions, " AND "), args
+}
+
+// QuestionsPage 分页读取题库。题库上万条时必须走这里，避免一次性全量加载。
+func (s *Store) QuestionsPage(grade int, subject string, limit, offset int) ([]model.BankQuestion, error) {
+	if limit <= 0 {
+		limit = 20
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	where, args := questionFilter(grade, subject)
+	query := `SELECT id,grade,subject,edition,title,options,answer_index,enabled,created_at FROM questions` +
+		where + ` ORDER BY grade ASC, id DESC LIMIT ? OFFSET ?`
+	args = append(args, limit, offset)
 	return s.queryQuestions(query, args...)
+}
+
+// QuestionsCount 统计当前筛选条件下的题目总数，用于计算总页数。
+func (s *Store) QuestionsCount(grade int, subject string) (int, error) {
+	where, args := questionFilter(grade, subject)
+	var n int
+	err := s.db.QueryRow(`SELECT COUNT(1) FROM questions`+where, args...).Scan(&n)
+	return n, err
 }
 
 // Coverage 返回「年级 → 学科 → 题量」，用于覆盖矩阵。

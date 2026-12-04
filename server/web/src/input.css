@@ -8,6 +8,22 @@
   }
 }
 
+@layer components {
+  .dropzone {
+    @apply flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-slate-200 bg-slate-50/70 px-4 py-7 text-center transition-colors dark:border-slate-700 dark:bg-slate-950/40;
+  }
+  .dropzone:hover,
+  .dropzone.is-drag {
+    @apply border-indigo-400 bg-indigo-50/70 dark:border-indigo-500 dark:bg-indigo-950/30;
+  }
+  .seg {
+    @apply block cursor-pointer rounded-lg px-2 py-1.5 text-center text-sm text-slate-600 transition dark:text-slate-300;
+  }
+  input:checked + .seg {
+    @apply bg-white text-slate-900 shadow-sm dark:bg-slate-950 dark:text-white;
+  }
+}
+
 input[type="number"]::-webkit-outer-spin-button,
 input[type="number"]::-webkit-inner-spin-button {
   -webkit-appearance: none;

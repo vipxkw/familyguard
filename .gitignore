@@ -3,6 +3,8 @@
 android/.gradle/
 android/build/
 android/app/build/
+android/app/child/
+android/app/parent/
 android/local.properties
 android/.idea/
 android/captures/
@@ -12,11 +14,12 @@ android/*.keystore
 *.iml
 
 # Go
-server/guard-server.exe
+server/guard-server.exe*
 server/guard.db
 server/guard.db-*
 server/server.log
 server/config.json
+server/config.json.lock
 
 # 本地工具链（Gradle 发行版、JDK、下载缓存）
 .tools/

@@ -110,23 +110,52 @@ go run .          # 首次运行会提示：尚未安装，请打开 http://loca
 
 ## 5.1 Docker 部署（amd64 / arm64 通用）
 
-仓库已带好多架构镜像构建：
+已发布多架构镜像 **`vipiu/familyguard`**（Docker Hub），`linux/amd64` 与 `linux/arm64` 共用同一个 tag，
+树莓派、国产 ARM 云主机直接拉取即可，不需要改任何参数。
 
-```
-server/Dockerfile          # 多阶段构建，CGO_ENABLED=0 交叉编译
-docker-compose.yml         # 直接用源码构建并运行
-docker/build.sh            # buildx 多架构构建 + 推送
-```
-
-**方式 A：在服务器上用 compose 构建（最简单）**
+**方式 A：拉取镜像直接运行（推荐，服务器上不需要源码和 Go）**
 
 ```bash
-docker compose up -d --build
+docker pull vipiu/familyguard:latest
+
+docker run -d --name familyguard \
+  -p 8080:8080 \
+  -v /opt/familyguard/data:/app/data \
+  -e TZ=Asia/Shanghai \
+  --restart unless-stopped \
+  vipiu/familyguard:latest
+
 # 打开 http://服务器IP:8080/setup 完成安装
+docker logs -f familyguard
+```
+
+**方式 B：docker compose 用镜像（不构建）**
+
+把仓库里的 `docker-compose.yml` 换成下面这份，`build:` 段改为 `image:`：
+
+```yaml
+services:
+  familyguard:
+    image: vipiu/familyguard:latest
+    container_name: familyguard
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8080}:8080"
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      FG_ADDR: ":8080"
+      FG_DATA_DIR: /app/data
+    volumes:
+      - ./data:/app/data
+```
+
+```bash
+docker compose pull
+docker compose up -d
 docker compose logs -f
 ```
 
-安装完成后 `./data` 结构：
+安装完成后，数据卷 `data/` 的结构：
 
 ```
 data/
@@ -136,28 +165,41 @@ data/
 └── uploads/           # 上传的 APK
 ```
 
-数据全部落在宿主机 `./data`（`config.json`、`config.json.lock`、`guard.db`、`uploads/`）。**只需要挂载 `/app/data` 这一个目录**，配置、数据库、上传的 APK 都在里面，备份它即可迁移。
+数据全部落在宿主机挂载的目录（`config.json`、`config.json.lock`、`guard.db`、`uploads/`）。**只需要挂载 `/app/data` 这一个目录**，配置、数据库、上传的 APK 都在里面，备份它即可迁移。
 
-**方式 B：本地/CI 构建多架构镜像并推送**
+**方式 C：从源码本地构建**
+
+```bash
+# 用仓库自带的 compose（context: ./server）
+docker compose up -d --build
+
+# 或者只构建镜像，打个本地 tag
+docker build -t familyguard:local ./server
+```
+
+**方式 D：自己构建多架构镜像并推送**
 
 ```bash
 docker buildx create --name fg --use --bootstrap   # 首次需要
-IMAGE=registry.example.com/familyguard TAG=1.0.0 ./docker/build.sh
+IMAGE=vipiu/familyguard TAG=1.0.0 ./docker/build.sh
 ```
 
-脚本默认 `--platform linux/amd64,linux/arm64 --push`，服务器 `docker pull` 后 `docker run` 即可；
-ARM 服务器（树莓派、国产 ARM 云主机）无需改任何参数。只构建本机架构用 `PUSH=0 ./docker/build.sh`。
+脚本默认 `--platform linux/amd64,linux/arm64 --push`，推完服务器 `docker pull` 即可；
+只构建本机架构用 `PUSH=0 ./docker/build.sh`。
 
-**直接用 docker run**
+**升级到新版本**
 
 ```bash
-docker run -d --name familyguard \
-  -p 8080:8080 \
-  -v /opt/familyguard/data:/app/data \
-  -e TZ=Asia/Shanghai \
-  --restart unless-stopped \
-  familyguard:latest
+docker pull vipiu/familyguard:latest
+docker rm -f familyguard && docker run -d --name familyguard \
+  -p 8080:8080 -v /opt/familyguard/data:/app/data \
+  -e TZ=Asia/Shanghai --restart unless-stopped vipiu/familyguard:latest
+
+# compose 方式更简单
+docker compose pull && docker compose up -d
 ```
+
+数据都在 `/app/data` 卷里，重建容器不会丢；页面上的「发布新版本」操作也不受影响。
 
 **环境变量**
 
@@ -168,13 +210,15 @@ docker run -d --name familyguard \
 | `FG_CONFIG` | `$FG_DATA_DIR/config.json` | 配置文件路径 |
 | `FG_TEMPLATES` | `web/templates` | 模板目录（镜像自带） |
 | `FG_STATIC` | `web/static` | 静态资源目录（镜像自带） |
-| `GOPROXY` | `https://goproxy.cn,direct` | 构建时 Go 模块代理，海外可改 `proxy.golang.org` |
+| `GOPROXY` | `https://goproxy.cn,direct` | 仅方式 C/D 构建时需要，拉取预构建镜像不涉及 |
 
 **说明**
 
 - 健康检查：`GET /healthz` 返回 `{"status":"ok","installed":...}`，Dockerfile 已配置 HEALTHCHECK。
 - 上传的 APK 现在存放于 `$FG_DATA_DIR/uploads`，通过 `/uploads/xxx.apk` 访问，随数据卷一起持久化。
 - 首次启动/空数据目录会进入安装向导；安装锁 `config.json.lock` 也在数据卷里，容器重建不会丢。
+- 拉取慢可配镜像加速（`/etc/docker/daemon.json` 的 `registry-mirrors`），或换私有仓库地址前缀。
+- 镜像标签建议生产环境固定版本号（`vipiu/familyguard:1.0.0`），`latest` 留给测试；确认无误后再升。
 - 公网部署建议前面加 Nginx/Caddy 做 HTTPS，只暴露 443。
 
 ---

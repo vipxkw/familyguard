@@ -49,6 +49,10 @@
     <string name="child_service_channel_desc">保持时间管控与拦截功能常驻</string>
     <string name="child_service_title">家庭守护正在运行</string>
     <string name="child_service_text">按家长设定的规则管控应用与使用时长</string>
+    <string name="child_service_text_inactive">尚未激活管控，完成权限授予后开始生效</string>
+    <string name="child_not_activated_title">管控尚未激活</string>
+    <string name="child_not_activated_hint">还差权限没给全，现在不会拦截任何应用。完成下方检查后立即生效。</string>
+    <string name="child_action_activate">去激活</string>
 
     <string name="child_pair_title">绑定家长</string>
     <string name="child_pair_server">服务端地址</string>
@@ -196,4 +200,32 @@
     <string name="parent_rule_minutes_value">%1$d 分钟</string>
     <string name="parent_minutes_short">%1$d 分</string>
     <string name="parent_hours_short">%1$d 小时</string>
+
+    <string name="child_setup_mode_title">选择管控模式</string>
+    <string name="child_setup_mode_desc">选定后，下方只会列出这个模式需要的权限，不用把无关的也都开一遍。</string>
+    <string name="child_setup_mode_hint">请先选择一种管控模式。</string>
+    <string name="mode_accessibility">无障碍模式（免 root）</string>
+    <string name="mode_accessibility_desc">靠无障碍服务识别前台应用并拦截，绝大多数手机可用，权限最小。</string>
+    <string name="mode_device_owner">设备所有者（最彻底）</string>
+    <string name="mode_device_owner_desc">可静默冻结应用、禁止卸载，需用 adb 命令或恢复出厂后激活。</string>
+    <string name="mode_root">Root 模式</string>
+    <string name="mode_root_desc">手机已 root 时可用，直接冻结应用，能力接近设备所有者。</string>
+    <string name="perm_root_title">Root 权限</string>
+    <string name="perm_root_desc">检测到 su 后自动启用，用于静默冻结应用。</string>
+    <string name="perm_owner_title">设备所有者</string>
+    <string name="perm_owner_desc">可静默冻结应用、禁止卸载，需先激活设备管理员。</string>
+    <string name="owner_activate_title">激活设备所有者？</string>
+    <string name="owner_activate_confirm">将通过 root 执行 dpm set-device-owner，把本应用设为设备所有者。这会修改系统管理状态，卸载前需要先在应用内解除管控。</string>
+    <string name="owner_activate_action">确认激活</string>
+    <string name="owner_action_activate">去激活</string>
+    <string name="owner_action_copy">复制命令</string>
+    <string name="owner_copied">命令已复制，粘贴到电脑终端执行即可</string>
+
+    <string name="child_release_title">解除管控</string>
+    <string name="child_release_desc">换手机、不再使用或需要卸载本应用时，先在这里解除管控，再卸载就不会被系统拦住。</string>
+    <string name="child_release_action">解除管控并退出</string>
+    <string name="child_release_confirm_title">确认解除管控？</string>
+    <string name="child_release_confirm_desc">需要输入家长密码。解除后本机不再拦截任何应用，设备所有者 / 设备管理员身份会一并移除。</string>
+    <string name="child_release_pin_label">家长密码</string>
+    <string name="child_release_confirm_action">解除</string>
 </resources>

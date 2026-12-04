@@ -221,6 +221,33 @@ private fun ContentList(
             }
         }
 
+        if (!state.activated) {
+            item(key = "activation") {
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                    ),
+                    shape = RoundedCornerShape(16.dp),
+                ) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text(
+                            text = stringResource(R.string.child_not_activated_title),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = stringResource(R.string.child_not_activated_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Button(onClick = onOpenSetup, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.child_action_activate))
+                        }
+                    }
+                }
+            }
+        }
+
         item(key = "actions") {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedButton(

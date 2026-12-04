@@ -16,24 +16,35 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.family.guard.R
 import com.family.guard.child.engine.PermissionChecker
+import com.family.guard.domain.model.GuardMode
+import com.family.guard.ui.components.ConfirmActionDialog
+import com.family.guard.ui.components.copyToClipboard
 import com.family.guard.ui.components.EmptyState
 import com.family.guard.ui.components.ErrorState
 import com.family.guard.ui.components.GuardTopBar
@@ -48,6 +59,8 @@ fun SetupScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    var showReleaseDialog by remember { mutableStateOf(false) }
+    var showOwnerDialog by remember { mutableStateOf(false) }
     val notificationLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { viewModel.refresh() }
@@ -98,96 +111,316 @@ fun SetupScreen(
                     }
                 }
 
-                item(key = "owner") {
-                    SectionCard(title = stringResource(R.string.owner_title)) {
-                        Column {
+                val mode = current.permissions.selectedMode
+
+                item(key = "mode") {
+                    SectionCard(title = stringResource(R.string.child_setup_mode_title)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                text = stringResource(R.string.owner_desc),
+                                text = stringResource(R.string.child_setup_mode_desc),
                                 style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            Spacer(Modifier.height(8.dp))
-                            SelectionContainer {
-                                Text(
-                                    text = stringResource(R.string.owner_command),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = if (current.permissions.deviceOwner) {
-                                    stringResource(R.string.owner_active)
-                                } else {
-                                    stringResource(R.string.perm_denied)
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (current.permissions.deviceOwner) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.error
-                                },
+                            ModeOption(
+                                title = stringResource(R.string.mode_accessibility),
+                                desc = stringResource(R.string.mode_accessibility_desc),
+                                selected = mode == GuardMode.ACCESSIBILITY,
+                                onClick = { viewModel.selectMode(GuardMode.ACCESSIBILITY) },
+                            )
+                            ModeOption(
+                                title = stringResource(R.string.mode_device_owner),
+                                desc = stringResource(R.string.mode_device_owner_desc),
+                                selected = mode == GuardMode.DEVICE_OWNER,
+                                onClick = { viewModel.selectMode(GuardMode.DEVICE_OWNER) },
+                            )
+                            ModeOption(
+                                title = stringResource(R.string.mode_root),
+                                desc = stringResource(R.string.mode_root_desc),
+                                selected = mode == GuardMode.ROOT,
+                                onClick = { viewModel.selectMode(GuardMode.ROOT) },
                             )
                         }
                     }
                 }
 
-                item(key = "perm_usage") {
-                    PermissionRow(
-                        title = stringResource(R.string.perm_usage_title),
-                        desc = stringResource(R.string.perm_usage_desc),
-                        granted = current.permissions.usageAccess,
-                        onOpen = { PermissionChecker.openUsageAccess(context) },
-                    )
+                if (mode == null) {
+                    item(key = "mode_hint") {
+                        Text(
+                            text = stringResource(R.string.child_setup_mode_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
-                item(key = "perm_overlay") {
-                    PermissionRow(
-                        title = stringResource(R.string.perm_overlay_title),
-                        desc = stringResource(R.string.perm_overlay_desc),
-                        granted = current.permissions.overlay,
-                        onOpen = { PermissionChecker.openOverlay(context) },
-                    )
-                }
-                item(key = "perm_accessibility") {
-                    PermissionRow(
-                        title = stringResource(R.string.perm_accessibility_title),
-                        desc = stringResource(R.string.perm_accessibility_desc),
-                        granted = current.permissions.accessibility,
-                        onOpen = { PermissionChecker.openAccessibility(context) },
-                    )
-                }
-                item(key = "perm_admin") {
-                    PermissionRow(
-                        title = stringResource(R.string.perm_admin_title),
-                        desc = stringResource(R.string.perm_admin_desc),
-                        granted = current.permissions.admin,
-                        onOpen = { PermissionChecker.openAdmin(context) },
-                    )
-                }
-                item(key = "perm_battery") {
-                    PermissionRow(
-                        title = stringResource(R.string.perm_battery_title),
-                        desc = stringResource(R.string.perm_battery_desc),
-                        granted = current.permissions.battery,
-                        onOpen = { PermissionChecker.openBatterySettings(context) },
-                    )
-                }
-                item(key = "perm_notification") {
-                    PermissionRow(
-                        title = stringResource(R.string.perm_notification_title),
-                        desc = stringResource(R.string.perm_notification_desc),
-                        granted = current.permissions.notification,
-                        onOpen = {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                !current.permissions.notification
-                            ) {
-                                notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+
+                if (mode == GuardMode.DEVICE_OWNER) {
+                    item(key = "owner") {
+                        SectionCard(title = stringResource(R.string.owner_title)) {
+                            Column {
+                                Text(
+                                    text = stringResource(R.string.owner_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                SelectionContainer {
+                                    Text(
+                                        text = stringResource(R.string.owner_command),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    text = if (current.permissions.deviceOwner) {
+                                        stringResource(R.string.owner_active)
+                                    } else {
+                                        stringResource(R.string.perm_denied)
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (current.permissions.deviceOwner) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.error
+                                    },
+                                )
                             }
-                        },
-                    )
+                        }
+                    }
+                }
+
+                if (mode == GuardMode.ROOT) {
+                    item(key = "perm_root") {
+                        PermissionRow(
+                            title = stringResource(R.string.perm_root_title),
+                            desc = stringResource(R.string.perm_root_desc),
+                            granted = current.permissions.root,
+                            onOpen = viewModel::requestRoot,
+                        )
+                    }
+                }
+
+                if (mode != null) {
+                    item(key = "perm_usage") {
+                        PermissionRow(
+                            title = stringResource(R.string.perm_usage_title),
+                            desc = stringResource(R.string.perm_usage_desc),
+                            granted = current.permissions.usageAccess,
+                            onOpen = { PermissionChecker.openUsageAccess(context) },
+                        )
+                    }
+                }
+
+                if (mode == GuardMode.ACCESSIBILITY) {
+                    item(key = "perm_accessibility") {
+                        PermissionRow(
+                            title = stringResource(R.string.perm_accessibility_title),
+                            desc = stringResource(R.string.perm_accessibility_desc),
+                            granted = current.permissions.accessibility,
+                            onOpen = { PermissionChecker.openAccessibility(context) },
+                        )
+                    }
+                    item(key = "perm_overlay") {
+                        PermissionRow(
+                            title = stringResource(R.string.perm_overlay_title),
+                            desc = stringResource(R.string.perm_overlay_desc),
+                            granted = current.permissions.overlay,
+                            onOpen = { PermissionChecker.openOverlay(context) },
+                        )
+                    }
+                }
+
+                if (mode == GuardMode.DEVICE_OWNER) {
+                    item(key = "perm_admin") {
+                        PermissionRow(
+                            title = stringResource(R.string.perm_admin_title),
+                            desc = stringResource(R.string.perm_admin_desc),
+                            granted = current.permissions.admin,
+                            onOpen = { PermissionChecker.openAdmin(context) },
+                        )
+                    }
+                    item(key = "perm_owner") {
+                        PermissionRow(
+                            title = stringResource(R.string.perm_owner_title),
+                            desc = stringResource(R.string.perm_owner_desc),
+                            granted = current.permissions.deviceOwner,
+                            onOpen = {
+                                if (current.permissions.root) {
+                                    showOwnerDialog = true
+                                } else {
+                                    copyToClipboard(
+                                        context,
+                                        context.getString(R.string.owner_command),
+                                        R.string.owner_copied,
+                                    )
+                                }
+                            },
+                            actionText = when {
+                                current.permissions.deviceOwner -> null
+                                current.permissions.root -> stringResource(R.string.owner_action_activate)
+                                else -> stringResource(R.string.owner_action_copy)
+                            },
+                        )
+                    }
+                }
+
+                if (mode != null) {
+                    item(key = "perm_battery") {
+                        PermissionRow(
+                            title = stringResource(R.string.perm_battery_title),
+                            desc = stringResource(R.string.perm_battery_desc),
+                            granted = current.permissions.battery,
+                            onOpen = { PermissionChecker.openBatterySettings(context) },
+                        )
+                    }
+                    item(key = "perm_notification") {
+                        PermissionRow(
+                            title = stringResource(R.string.perm_notification_title),
+                            desc = stringResource(R.string.perm_notification_desc),
+                            granted = current.permissions.notification,
+                            onOpen = {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    !current.permissions.notification
+                                ) {
+                                    notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                            },
+                        )
+                    }
+                }
+
+                item(key = "release") {
+                    SectionCard(title = stringResource(R.string.child_release_title)) {
+                        Column {
+                            Text(
+                                text = stringResource(R.string.child_release_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            OutlinedButton(
+                                onClick = { showReleaseDialog = true },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(stringResource(R.string.child_release_action))
+                            }
+                        }
+                    }
                 }
             }
         }
     }
+
+    if (showReleaseDialog) {
+        ReleaseDialog(
+            onDismiss = { showReleaseDialog = false },
+            onConfirm = { pin, onResult ->
+                viewModel.releaseControl(pin) { error ->
+                    if (error == null) showReleaseDialog = false
+                    onResult(error)
+                }
+            },
+        )
+    }
+
+    if (showOwnerDialog) {
+        ConfirmActionDialog(
+            title = stringResource(R.string.owner_activate_title),
+            message = stringResource(R.string.owner_activate_confirm),
+            confirmText = stringResource(R.string.owner_activate_action),
+            onConfirm = {
+                showOwnerDialog = false
+                viewModel.activateDeviceOwner { }
+            },
+            onDismiss = { showOwnerDialog = false },
+        )
+    }
+}
+
+@Composable
+private fun ModeOption(
+    title: String,
+    desc: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectable(selected = selected, onClick = onClick),
+        colors = CardDefaults.cardColors(
+            containerColor = if (selected) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surface
+            },
+        ),
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Text(
+                text = if (selected) "✓ $title" else title,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = desc,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReleaseDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (String, (String?) -> Unit) -> Unit,
+) {
+    var pin by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.child_release_confirm_title)) },
+        text = {
+            Column {
+                Text(
+                    text = stringResource(R.string.child_release_confirm_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = pin,
+                    onValueChange = { input ->
+                        pin = input.filter { it.isDigit() }.take(6)
+                        error = null
+                    },
+                    label = { Text(stringResource(R.string.child_release_pin_label)) },
+                    singleLine = true,
+                )
+                error?.let {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(pin) { it?.let { msg -> error = msg } } }) {
+                Text(stringResource(R.string.child_release_confirm_action))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    )
 }
 
 @Composable
@@ -196,6 +429,7 @@ private fun PermissionRow(
     desc: String,
     granted: Boolean,
     onOpen: () -> Unit,
+    actionText: String? = null,
 ) {
     Card(
         modifier = Modifier
@@ -224,7 +458,7 @@ private fun PermissionRow(
                 )
             }
             TextButton(onClick = onOpen) {
-                Text(stringResource(R.string.perm_open_settings))
+                Text(actionText ?: stringResource(R.string.perm_open_settings))
             }
         }
     }

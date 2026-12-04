@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -30,6 +31,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -37,12 +41,16 @@ import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.family.guard.R
 import com.family.guard.child.engine.PermissionChecker
+import com.family.guard.domain.model.GuardMode
+import com.family.guard.ui.components.ConfirmActionDialog
+import com.family.guard.ui.components.copyToClipboard
 import com.family.guard.ui.components.ErrorState
 import com.family.guard.ui.components.GuardTopBar
 import com.family.guard.ui.components.LoadingState
@@ -56,6 +64,20 @@ fun OnboardingScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val grades = stringArrayResource(R.array.grade_names)
+    var showOwnerDialog by remember { mutableStateOf(false) }
+
+    if (showOwnerDialog) {
+        ConfirmActionDialog(
+            title = stringResource(R.string.owner_activate_title),
+            message = stringResource(R.string.owner_activate_confirm),
+            confirmText = stringResource(R.string.owner_activate_action),
+            onConfirm = {
+                showOwnerDialog = false
+                viewModel.activateDeviceOwner { }
+            },
+            onDismiss = { showOwnerDialog = false },
+        )
+    }
 
     LifecycleResumeEffect(Unit) {
         viewModel.refreshPermissions()
@@ -92,6 +114,9 @@ fun OnboardingScreen(
                                 state = current,
                                 onRefresh = viewModel::refreshPermissions,
                                 onOpenSetup = onOpenSetup,
+                                onSelectMode = viewModel::selectMode,
+                                onRequestRoot = viewModel::requestRoot,
+                                onActivateOwner = { showOwnerDialog = true },
                             )
                             1 -> ChildInfoStep(
                                 state = current,
@@ -238,50 +263,96 @@ private fun ModeStep(
     state: OnboardingUiState.Content,
     onRefresh: () -> Unit,
     onOpenSetup: () -> Unit,
+    onSelectMode: (GuardMode) -> Unit,
+    onRequestRoot: () -> Unit,
+    onActivateOwner: () -> Unit,
 ) {
     val context = LocalContext.current
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            text = stringResource(R.string.onboard_subtitle),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+    val mode = state.selectedMode
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        ModeCard(
+            title = stringResource(R.string.mode_accessibility),
+            desc = stringResource(R.string.mode_accessibility_desc),
+            selected = mode == GuardMode.ACCESSIBILITY,
+            onClick = { onSelectMode(GuardMode.ACCESSIBILITY) },
         )
-        Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-        ) {
-            Column(Modifier.padding(16.dp)) {
-                Text(
-                    text = stringResource(R.string.child_status_mode) + " · " + state.modeLabel,
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = stringResource(R.string.onboard_mode_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
+        ModeCard(
+            title = stringResource(R.string.mode_device_owner),
+            desc = stringResource(R.string.mode_device_owner_desc),
+            selected = mode == GuardMode.DEVICE_OWNER,
+            onClick = { onSelectMode(GuardMode.DEVICE_OWNER) },
+        )
+        ModeCard(
+            title = stringResource(R.string.mode_root),
+            desc = stringResource(R.string.mode_root_desc),
+            selected = mode == GuardMode.ROOT,
+            onClick = { onSelectMode(GuardMode.ROOT) },
+        )
+
+        if (mode == null) {
+            Text(
+                text = stringResource(R.string.child_setup_mode_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+            return@Column
         }
 
+        Spacer(Modifier.height(4.dp))
         PermissionLine(
             title = stringResource(R.string.perm_usage_title),
             granted = state.usageAccess,
             onClick = { PermissionChecker.openUsageAccess(context) },
         )
-        PermissionLine(
-            title = stringResource(R.string.perm_accessibility_title),
-            granted = state.accessibility,
-            onClick = { PermissionChecker.openAccessibility(context) },
-        )
-        PermissionLine(
-            title = stringResource(R.string.perm_admin_title),
-            granted = state.admin,
-            onClick = { PermissionChecker.openAdmin(context) },
-        )
-        PermissionLine(
-            title = stringResource(R.string.perm_overlay_title),
-            granted = state.overlay,
-            onClick = { PermissionChecker.openOverlay(context) },
-        )
+        if (mode == GuardMode.ACCESSIBILITY) {
+            PermissionLine(
+                title = stringResource(R.string.perm_accessibility_title),
+                granted = state.accessibility,
+                onClick = { PermissionChecker.openAccessibility(context) },
+            )
+            PermissionLine(
+                title = stringResource(R.string.perm_overlay_title),
+                granted = state.overlay,
+                onClick = { PermissionChecker.openOverlay(context) },
+            )
+        }
+        if (mode == GuardMode.DEVICE_OWNER) {
+            // 步骤一：设备管理员 —— 走系统弹窗，用户点「激活」才生效
+            PermissionLine(
+                title = stringResource(R.string.perm_admin_title),
+                granted = state.admin,
+                onClick = { PermissionChecker.openAdmin(context) },
+            )
+            // 步骤二：设备所有者 —— 有 root 则确认后执行；没有 root 则复制 adb 命令
+            PermissionLine(
+                title = stringResource(R.string.perm_owner_title),
+                granted = state.deviceOwner,
+                onClick = {
+                    if (state.root) {
+                        onActivateOwner()
+                    } else {
+                        copyToClipboard(
+                            context,
+                            context.getString(R.string.owner_command),
+                            R.string.owner_copied,
+                        )
+                    }
+                },
+                actionText = when {
+                    state.deviceOwner -> null
+                    state.root -> stringResource(R.string.owner_action_activate)
+                    else -> stringResource(R.string.owner_action_copy)
+                },
+            )
+        }
+        if (mode == GuardMode.ROOT) {
+            // 点「去授权」才调用 su，root 管理器弹窗确认后生效
+            PermissionLine(
+                title = stringResource(R.string.perm_root_title),
+                granted = state.root,
+                onClick = onRequestRoot,
+            )
+        }
         PermissionLine(
             title = stringResource(R.string.perm_battery_title),
             granted = state.battery,
@@ -300,7 +371,50 @@ private fun ModeStep(
 }
 
 @Composable
-private fun PermissionLine(title: String, granted: Boolean, onClick: () -> Unit) {
+private fun ModeCard(
+    title: String,
+    desc: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectable(selected = selected, onClick = onClick),
+        colors = CardDefaults.cardColors(
+            containerColor = if (selected) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+            },
+        ),
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Text(
+                text = if (selected) "✓ $title" else title,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = desc,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PermissionLine(
+    title: String,
+    granted: Boolean,
+    onClick: () -> Unit,
+    actionText: String? = null,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -315,7 +429,7 @@ private fun PermissionLine(title: String, granted: Boolean, onClick: () -> Unit)
         )
         Spacer(Modifier.size(8.dp))
         TextButton(onClick = onClick) {
-            Text(stringResource(R.string.perm_open_settings))
+            Text(actionText ?: stringResource(R.string.perm_open_settings))
         }
     }
 }

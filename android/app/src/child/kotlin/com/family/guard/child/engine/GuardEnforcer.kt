@@ -25,6 +25,7 @@ object GuardEnforcer {
 
     private var appContext: Context? = null
     private var engine: EnforcementEngine? = null
+    private var autoOwnerAttempted = false
     private val suspended = mutableSetOf<String>()
     private var blockedLastHour = mutableMapOf<String, Long>()
 
@@ -35,12 +36,13 @@ object GuardEnforcer {
         val created = EngineFactory.create(app)
         engine = created
         GuardRuntime.setMode(created.mode)
+        refreshActivation(app)
         if (created is DeviceOwnerEngine) {
             created.protectFromUninstall(app.packageName, true)
             created.restrictUnknownSources(true)
         } else if (created.mode == GuardMode.ROOT) {
-            // Root 模式下尝试自动激活设备所有者，成功后能力等同 DeviceOwner
-            tryAutoDeviceOwner(app)
+            // 只应用策略里的装应用限制，绝不自动抢设备所有者：
+            // 抢 DO 属于改系统状态，必须由家长在界面上点按钮并确认后才做。
             ChildScope.scope.launch {
                 val policy = ServiceLocator.repository.cachedPolicy()
                 if (policy.guardSystem) {
@@ -51,24 +53,25 @@ object GuardEnforcer {
     }
 
     /**
-     * 参考 OwnDroid 的做法：root shell 直接执行 dpm set-device-owner。
-     * 设备上已登录账号或存在多用户时会失败，失败只上报事件，不影响已有 Root 能力。
+     * 由家长在界面上明确确认后调用：用 root 执行 dpm set-device-owner。
+     * 不在任何启动流程里自动调用，避免「选了模式就被悄悄改了系统」。
      */
-    private fun tryAutoDeviceOwner(context: Context) {
+    fun activateDeviceOwnerWithRoot(context: Context, onResult: (Boolean, String) -> Unit) {
         val component = ComponentName(context, GuardAdminReceiver::class.java).flattenToString()
         ChildScope.scope.launch {
             val output = RootShell.run("dpm set-device-owner $component")
             val owners = RootShell.run("dpm list-owners")
-            if (output.contains("Success", ignoreCase = true) ||
+            val ok = output.contains("Success", ignoreCase = true) ||
                 owners.contains("DeviceOwner", ignoreCase = true) ||
                 owners.contains("Device Owner", ignoreCase = true)
-            ) {
+            if (ok) {
                 refreshEngine()
-                ServiceLocator.repository.sendEvent("admin", "", "已通过 Root 自动激活设备所有者")
+                ServiceLocator.repository.sendEvent("admin", "", "已通过 Root 激活设备所有者")
             } else {
                 val reason = output.trim().ifBlank { "命令无输出" }.take(300)
-                ServiceLocator.repository.sendEvent("admin", "", "Root 自动激活设备所有者失败：$reason")
+                ServiceLocator.repository.sendEvent("admin", "", "Root 激活设备所有者失败：$reason")
             }
+            onResult(ok, output.trim())
         }
     }
 
@@ -77,9 +80,39 @@ object GuardEnforcer {
         val created = EngineFactory.create(context)
         engine = created
         GuardRuntime.setMode(created.mode)
+        refreshActivation(context)
     }
 
     fun currentEngine(): EnforcementEngine? = engine
+
+    /**
+     * 当前模式是否已经真正具备管控能力。
+     * 无障碍模式要求无障碍服务已开启，DeviceOwner 要求已成为设备所有者，Root 要求 su 可用。
+     */
+    fun isActivated(context: Context): Boolean {
+        val current = engine ?: return false
+        // 家长选定模式后，以选定模式的必备条件为准；没选则跟随自动检测出来的模式
+        val mode = GuardRuntime.selectedMode.value ?: current.mode
+        return when (mode) {
+            GuardMode.DEVICE_OWNER -> PermissionChecker.isDeviceOwner(context)
+            GuardMode.ROOT -> RootShell.isAvailable()
+            GuardMode.ACCESSIBILITY -> PermissionChecker.isAccessibilityEnabled(context)
+        }
+    }
+
+    /**
+     * 刷新激活状态。未激活时不做任何拦截，只保留上报；
+     * 从已激活掉回未激活时，顺手放开被冻结的应用和锁屏，避免孩子手机被卡死。
+     */
+    fun refreshActivation(context: Context): Boolean {
+        val active = isActivated(context)
+        val changed = GuardRuntime.activated.value != active
+        GuardRuntime.setActivated(active)
+        if (!active && changed) {
+            runCatching { releaseAll() }
+        }
+        return active
+    }
 
     fun modeLabel(mode: GuardMode): String = when (mode) {
         GuardMode.DEVICE_OWNER -> "DeviceOwner"
@@ -103,6 +136,11 @@ object GuardEnforcer {
 
     suspend fun handleForeground(pkg: String) {
         val context = appContext ?: return
+        // 未激活、或引导还没走完时只记录前台应用，不拦截、不弹拦截页
+        if (!GuardRuntime.canEnforce) {
+            if (GuardRuntime.lockState.value != null) GuardRuntime.clearLock()
+            return
+        }
         val policy = ServiceLocator.repository.cachedPolicy()
         if (isEssential(context, pkg, policy.guardSystem)) {
             if (GuardRuntime.lockState.value?.pkg == pkg) GuardRuntime.clearLock()
@@ -138,6 +176,8 @@ object GuardEnforcer {
 
     fun lockDeviceByParent() {
         val context = appContext ?: return
+        // 未激活或引导未完成时，家长的「锁屏」指令不执行，否则会锁住一台还没配好权限的手机
+        if (!GuardRuntime.canEnforce) return
         GuardRuntime.lock(
             LockState(
                 pkg = "*",
@@ -184,6 +224,7 @@ object GuardEnforcer {
         ChildScope.scope.launch {
             val policy = ServiceLocator.repository.cachedPolicy()
             ServiceLocator.repository.sendEvent("install", pkg, UsageTracker.labelOf(context, pkg))
+            if (!GuardRuntime.canEnforce) return@launch
             if (policy.isBlocked(pkg) || (engine?.mode == GuardMode.DEVICE_OWNER)) {
                 suspendPackage(pkg)
             }
@@ -220,6 +261,9 @@ object GuardEnforcer {
         if (pkg == "com.android.systemui" || pkg == "android") return true
         if (pkg == UsageTracker.homePackage(context)) return true
         if (pkg in ALWAYS_ESSENTIAL) return true
+        // 引导没走完（家长正要去授权）时，设置 / 安装器 / 权限控制器必须放行，
+        // 否则家长一打开系统设置就被自己的拦截页顶回来，根本没法激活。
+        if (!GuardRuntime.onboarded.value && PolicyEvaluator.isGuardedSystem(pkg)) return true
         // 默认把「系统设置 / 安装器」也纳入管控，防止孩子关闭无障碍或装新应用；
         // 家长可用管控密码临时放行。关闭 guardSystem 后它们恢复为系统应用。
         if (!guardSystem) {

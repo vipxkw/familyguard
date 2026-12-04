@@ -23,6 +23,8 @@ class GuardAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         GuardRuntime.accessibilityService = this
         GuardEnforcer.init(this)
+        // 无障碍服务一开启就立即复核激活状态，不用等下一轮轮询
+        GuardEnforcer.refreshActivation(this)
         runCatching { GuardService.start(this) }
     }
 

@@ -7,6 +7,7 @@ guard.db-*
 config.json
 config.json.lock
 server.log
+uploads/
 web/static/uploads/
 web/src/
 .tools/

@@ -34,6 +34,40 @@ object GuardRuntime {
     private val _serviceRunning = MutableStateFlow(false)
     val serviceRunning: StateFlow<Boolean> = _serviceRunning
 
+    /**
+     * 管控是否真正生效（无障碍服务已开启 / 已是设备所有者 / Root 可用）。
+     * 未激活时只上报状态、不执行任何拦截，避免装完就先把孩子手机锁住。
+     */
+    private val _activated = MutableStateFlow(false)
+    val activated: StateFlow<Boolean> = _activated
+
+    /**
+     * 引导是否已完成。没走完引导就执行管控会导致家长在开权限时被自己的拦截页挡住，
+     * 所以未完成引导时一律不拦截。
+     */
+    private val _onboarded = MutableStateFlow(false)
+    val onboarded: StateFlow<Boolean> = _onboarded
+
+    /** 家长在引导里选定的模式；null 表示跟随系统自动检测。 */
+    private val _selectedMode = MutableStateFlow<GuardMode?>(null)
+    val selectedMode: StateFlow<GuardMode?> = _selectedMode
+
+    fun setActivated(active: Boolean) {
+        _activated.value = active
+    }
+
+    fun setOnboarded(value: Boolean) {
+        _onboarded.value = value
+    }
+
+    fun setSelectedMode(mode: GuardMode?) {
+        _selectedMode.value = mode
+    }
+
+    /** 只有「已完成引导 + 所选模式已激活」才真正拦截。 */
+    val canEnforce: Boolean
+        get() = _activated.value && _onboarded.value
+
     fun setForeground(pkg: String?) {
         _foregroundPackage.value = pkg
     }

@@ -27,6 +27,7 @@ sealed interface ChildHomeUiState {
         val paired: Boolean,
         val online: Boolean,
         val serviceRunning: Boolean,
+        val activated: Boolean,
         val usedMinutes: Int,
         val limitMinutes: Int,
         val remainingMinutes: Int,
@@ -101,6 +102,7 @@ class ChildHomeViewModel(application: Application) : AndroidViewModel(applicatio
                         paired = true,
                         online = false,
                         serviceRunning = GuardRuntime.serviceRunning.value,
+                        activated = GuardRuntime.canEnforce,
                         usedMinutes = snapshot.usedMinutes,
                         limitMinutes = snapshot.limitMinutes,
                         remainingMinutes = (snapshot.limitMinutes - snapshot.usedMinutes).coerceAtLeast(0),
@@ -120,6 +122,7 @@ class ChildHomeViewModel(application: Application) : AndroidViewModel(applicatio
                     _state.value = current.copy(
                         modeLabel = GuardEnforcer.modeLabel(GuardRuntime.mode.value),
                         serviceRunning = GuardRuntime.serviceRunning.value,
+                        activated = GuardRuntime.canEnforce,
                         online = ServiceLocator.policyStore.isOnline(),
                     )
                 }

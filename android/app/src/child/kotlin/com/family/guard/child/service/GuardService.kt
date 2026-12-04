@@ -22,6 +22,7 @@ import com.family.guard.child.engine.UsageTracker
 import com.family.guard.data.remote.CommandDto
 import com.family.guard.data.remote.UsageItemDto
 import com.family.guard.di.ServiceLocator
+import com.family.guard.domain.model.GuardMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -42,6 +43,7 @@ class GuardService : Service() {
     private var lastSocketCheckAt = 0L
     private var lastAppsReportAt = 0L
     private var lastTamperCheckAt = 0L
+    private var lastActivationCheckAt = 0L
     private var lastTamperKey: String? = null
 
     override fun onCreate() {
@@ -75,12 +77,23 @@ class GuardService : Service() {
 
     private suspend fun tick() {
         val now = System.currentTimeMillis()
+
+        // 权限和引导状态可能随时变化：未就绪时每轮复核，就绪后每 10 秒复核一次
+        if (now - lastActivationCheckAt > 10_000L || !GuardRuntime.canEnforce) {
+            lastActivationCheckAt = now
+            val wasReady = GuardRuntime.canEnforce
+            refreshGates()
+            if (wasReady != GuardRuntime.canEnforce) startForegroundCompat()
+        }
+        val canEnforce = GuardRuntime.canEnforce
+
         val foreground = GuardRuntime.foregroundPackage.value
             ?: UsageTracker.currentForeground(this)
 
         if (foreground != null && foreground != packageName) {
             GuardRuntime.setForeground(foreground)
-            GuardEnforcer.handleForeground(foreground)
+            // 未激活或引导未完成时只记录前台应用，不做任何拦截
+            if (canEnforce) GuardEnforcer.handleForeground(foreground)
         }
 
         if (now - lastUploadAt > 5 * 60_000L) {
@@ -103,6 +116,21 @@ class GuardService : Service() {
             lastTamperCheckAt = now
             checkTamper()
         }
+    }
+
+    /**
+     * 同步「引导是否完成 / 家长选的模式 / 是否已激活」三个门禁条件。
+     * 未完成引导时一定不拦截，否则家长去系统设置授权时会被自己的拦截页挡住。
+     */
+    private suspend fun refreshGates() {
+        runCatching {
+            GuardRuntime.setOnboarded(ServiceLocator.policyStore.profile().onboarded)
+        }
+        runCatching {
+            val raw = ServiceLocator.policyStore.guardMode()
+            GuardRuntime.setSelectedMode(runCatching { GuardMode.valueOf(raw) }.getOrNull())
+        }
+        GuardEnforcer.refreshActivation(this)
     }
 
     /**
@@ -212,10 +240,15 @@ class GuardService : Service() {
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        val textRes = if (GuardRuntime.canEnforce) {
+            R.string.child_service_text
+        } else {
+            R.string.child_service_text_inactive
+        }
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_guard)
             .setContentTitle(getString(R.string.child_service_title))
-            .setContentText(getString(R.string.child_service_text))
+            .setContentText(getString(textRes))
             .setOngoing(true)
             .setContentIntent(pending)
             .setPriority(NotificationCompat.PRIORITY_LOW)
@@ -233,6 +266,11 @@ class GuardService : Service() {
             } else {
                 context.startService(intent)
             }
+        }
+
+        /** 解除管控时停掉常驻服务与 WebSocket，避免刚退出又被拉起来。 */
+        fun stop(context: Context) {
+            runCatching { context.stopService(Intent(context, GuardService::class.java)) }
         }
     }
 }

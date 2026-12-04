@@ -7,13 +7,18 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.family.guard.child.engine.GuardEnforcer
+import com.family.guard.child.engine.GuardRuntime
 import com.family.guard.child.engine.PermissionChecker
 import com.family.guard.data.repository.GuardRepository
 import com.family.guard.di.ServiceLocator
 import com.family.guard.domain.model.ChildProfile
+import com.family.guard.domain.model.GuardMode
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 sealed interface OnboardingUiState {
     data object Loading : OnboardingUiState
@@ -35,6 +40,9 @@ sealed interface OnboardingUiState {
         val deviceName: String = "",
         val submitting: Boolean = false,
         val error: String? = null,
+        val selectedMode: GuardMode? = null,
+        val root: Boolean = false,
+        val deviceOwner: Boolean = false,
     ) : OnboardingUiState
 
     data object Empty : OnboardingUiState
@@ -49,12 +57,22 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
     private val _state = MutableStateFlow<OnboardingUiState>(OnboardingUiState.Loading)
     val state: StateFlow<OnboardingUiState> = _state
 
+    /** su 查询是阻塞的，缓存在这里，刷新界面时不再阻塞主线程。 */
+    private var rootAvailable = false
+
     init {
         viewModelScope.launch {
             runCatching {
                 val profile = store.profile()
                 val server = repository.currentServer()
                 val deviceName = "${Build.MANUFACTURER} ${Build.MODEL}"
+                // 先把已保存的模式同步到运行时，页面才知道该展示哪些权限
+                runCatching { store.guardMode() }.getOrNull()
+                    ?.let { raw -> runCatching { GuardMode.valueOf(raw) }.getOrNull() }
+                    ?.let { GuardRuntime.setSelectedMode(it) }
+                rootAvailable = withContext(Dispatchers.IO) {
+                    runCatching { com.family.guard.child.engine.RootShell.isAvailable() }.getOrDefault(false)
+                }
                 refresh(profile, server, deviceName, repository.deviceToken() != null)
             }.onFailure { _state.value = OnboardingUiState.Error(it.message.orEmpty()) }
         }
@@ -82,7 +100,21 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
             deviceName = current?.deviceName ?: deviceName,
             submitting = false,
             error = null,
+            selectedMode = GuardRuntime.selectedMode.value,
+            root = rootAvailable,
+            deviceOwner = PermissionChecker.isDeviceOwner(context),
         )
+    }
+
+    /** 家长选定模式：落盘 + 同步运行时，页面随即只展示该模式需要的权限。 */
+    fun selectMode(mode: GuardMode) {
+        val current = _state.value as? OnboardingUiState.Content ?: return
+        GuardRuntime.setSelectedMode(mode)
+        _state.value = current.copy(selectedMode = mode)
+        viewModelScope.launch {
+            runCatching { store.saveGuardMode(mode.name) }
+            runCatching { GuardEnforcer.refreshActivation(getApplication()) }
+        }
     }
 
     fun refreshPermissions() {
@@ -94,7 +126,29 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
             accessibility = PermissionChecker.isAccessibilityEnabled(context),
             admin = PermissionChecker.isAdminActive(context),
             battery = PermissionChecker.isBatteryUnrestricted(context),
+            deviceOwner = PermissionChecker.isDeviceOwner(context),
+            root = rootAvailable,
         )
+    }
+
+    /**
+     * 申请 Root 权限：点「去授权」才会执行 su，系统/root 管理器弹窗确认后返回。
+     */
+    fun requestRoot() {
+        viewModelScope.launch {
+            rootAvailable = withContext(Dispatchers.IO) {
+                runCatching { com.family.guard.child.engine.RootShell.isAvailable() }.getOrDefault(false)
+            }
+            refreshPermissions()
+        }
+    }
+
+    /** 家长在确认框点「确定」后，才用 root 执行 dpm set-device-owner。 */
+    fun activateDeviceOwner(onDone: (Boolean) -> Unit) {
+        GuardEnforcer.activateDeviceOwnerWithRoot(getApplication()) { ok, _ ->
+            refreshPermissions()
+            onDone(ok)
+        }
     }
 
     fun setStep(step: Int) {
@@ -155,6 +209,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 repository.uploadProfile(profile, installedAt)
                     .onSuccess {
                         repository.refreshPolicy()
+                        markOnboarded()
                         _state.value = current.copy(submitting = false)
                         onDone()
                     }
@@ -176,6 +231,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 repository.uploadProfile(profile, installedAt)
                 repository.refreshPolicy()
                 repository.uploadApps(com.family.guard.child.engine.InstalledApps.read(getApplication()))
+                markOnboarded()
                 _state.value = current.copy(submitting = false)
                 onDone()
             }.onFailure { throwable ->
@@ -185,6 +241,12 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 )
             }
         }
+    }
+
+    /** 引导一结束就打开管控闸门；权限没给全时 refreshActivation 仍会保持未激活。 */
+    private fun markOnboarded() {
+        GuardRuntime.setOnboarded(true)
+        runCatching { GuardEnforcer.refreshActivation(getApplication()) }
     }
 
     private fun update(block: (OnboardingUiState.Content) -> OnboardingUiState.Content) {

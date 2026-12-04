@@ -236,3 +236,35 @@ fun minutesText(minutes: Int): String = when {
     minutes % 60 == 0 -> stringResource(R.string.unit_hours, minutes / 60)
     else -> stringResource(R.string.unit_hours_minutes, minutes / 60, minutes % 60)
 }
+
+/** 需要改动系统状态的操作统一走这里二次确认，避免「点一下就悄悄改了系统」。 */@Composable
+fun ConfirmActionDialog(
+    title: String,
+    message: String,
+    confirmText: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(message, style = MaterialTheme.typography.bodySmall) },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = onConfirm) { Text(confirmText) }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}
+
+/** 把一段命令复制到剪贴板，并提供 Toast 反馈。 */
+fun copyToClipboard(context: android.content.Context, text: String, toastRes: Int) {
+    runCatching {
+        val cm = context.getSystemService(android.content.ClipboardManager::class.java)
+        cm?.setPrimaryClip(android.content.ClipData.newPlainText("guard", text))
+        android.widget.Toast.makeText(context, toastRes, android.widget.Toast.LENGTH_SHORT).show()
+    }
+}

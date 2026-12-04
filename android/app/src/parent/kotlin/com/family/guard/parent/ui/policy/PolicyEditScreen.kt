@@ -13,19 +13,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -49,6 +54,7 @@ fun PolicyEditScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
+    var showPinDialog by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val savedText = stringResource(R.string.parent_save_success)
     val failedText = stringResource(R.string.parent_save_failed)
@@ -186,6 +192,50 @@ fun PolicyEditScreen(
                         }
                     }
 
+                    item(key = "pin") {
+                        SectionCard(title = stringResource(R.string.parent_pin_title)) {
+                            Column {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = if (current.pinSet) {
+                                            stringResource(R.string.parent_pin_state_set)
+                                        } else {
+                                            stringResource(R.string.parent_pin_state_unset)
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    OutlinedButton(onClick = { showPinDialog = true }) {
+                                        Text(
+                                            if (current.pinSet) {
+                                                stringResource(R.string.parent_pin_change)
+                                            } else {
+                                                stringResource(R.string.parent_pin_set)
+                                            },
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = stringResource(R.string.parent_pin_desc),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                if (current.pinSet) {
+                                    TextButton(
+                                        onClick = { viewModel.setPin("") },
+                                        contentPadding = PaddingValues(0.dp),
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.parent_pin_clear),
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     current.invalid?.let { code ->
                         item(key = "invalid") {
                             Text(
@@ -218,6 +268,83 @@ fun PolicyEditScreen(
             }
         }
     }
+
+    if (showPinDialog) {
+        PinDialog(
+            onDismiss = { showPinDialog = false },
+            onConfirm = { viewModel.setPin(it) },
+        )
+    }
+}
+
+@Composable
+private fun PinDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    var pin by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.parent_pin_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = pin,
+                    onValueChange = { pin = it.filter { ch -> ch.isDigit() }.take(6); error = null },
+                    label = { Text(stringResource(R.string.parent_pin_input)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = confirm,
+                    onValueChange = { confirm = it.filter { ch -> ch.isDigit() }.take(6); error = null },
+                    label = { Text(stringResource(R.string.parent_pin_confirm)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                error?.let { key ->
+                    Text(
+                        text = stringResource(
+                            if (key == "mismatch") R.string.parent_pin_mismatch else R.string.parent_pin_invalid,
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val invalidText = if (pin.length !in 4..6) {
+                        "invalid"
+                    } else if (pin != confirm) {
+                        "mismatch"
+                    } else {
+                        null
+                    }
+                    if (invalidText != null) {
+                        error = invalidText
+                    } else {
+                        onConfirm(pin)
+                        onDismiss()
+                    }
+                },
+            ) {
+                Text(stringResource(R.string.action_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    )
 }
 
 /** 开关行：只有一行说明文字，标题已经放在卡片头上。 */

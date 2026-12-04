@@ -50,6 +50,8 @@ fun DeviceDetailScreen(
     onOpenRules: (String) -> Unit,
     onOpenApps: (String) -> Unit,
     onOpenPolicy: (String) -> Unit,
+    onOpenSchedules: (String) -> Unit,
+    onOpenEvents: (String) -> Unit,
     viewModel: DeviceDetailViewModel = viewModel(factory = DeviceDetailViewModel.factory(deviceId)),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -215,6 +217,37 @@ fun DeviceDetailScreen(
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Text(stringResource(R.string.parent_app_rules))
+                            }
+                        }
+                    }
+
+                    item(key = "schedules") {
+                        SectionCard(
+                            title = stringResource(R.string.parent_schedules_title),
+                            trailing = {
+                                Text(
+                                    text = "${current.policy.schedules.size}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            },
+                        ) {
+                            OutlinedButton(
+                                onClick = { onOpenSchedules(deviceId) },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(stringResource(R.string.parent_schedules_title))
+                            }
+                        }
+                    }
+
+                    item(key = "events") {
+                        SectionCard(title = stringResource(R.string.parent_events_detail)) {
+                            OutlinedButton(
+                                onClick = { onOpenEvents(deviceId) },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(stringResource(R.string.parent_events_title))
                             }
                         }
                     }

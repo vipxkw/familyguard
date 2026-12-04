@@ -59,6 +59,8 @@ fun ParentApp() {
                 onOpenRules = { id -> navController.navigate("rules/$id") },
                 onOpenApps = { id -> navController.navigate("apps/$id") },
                 onOpenPolicy = { id -> navController.navigate("policy/$id") },
+                onOpenSchedules = { id -> navController.navigate("schedules/$id") },
+                onOpenEvents = { id -> navController.navigate("events/$id") },
             )
         }
         composable(
@@ -77,6 +79,26 @@ fun ParentApp() {
         ) { entry ->
             val deviceId = entry.arguments?.getString("deviceId").orEmpty()
             com.family.guard.parent.ui.policy.PolicyEditScreen(
+                deviceId = deviceId,
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable(
+            route = "schedules/{deviceId}",
+            arguments = listOf(navArgument("deviceId") { type = NavType.StringType }),
+        ) { entry ->
+            val deviceId = entry.arguments?.getString("deviceId").orEmpty()
+            com.family.guard.parent.ui.schedules.SchedulesScreen(
+                deviceId = deviceId,
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable(
+            route = "events/{deviceId}",
+            arguments = listOf(navArgument("deviceId") { type = NavType.StringType }),
+        ) { entry ->
+            val deviceId = entry.arguments?.getString("deviceId").orEmpty()
+            com.family.guard.parent.ui.events.EventsScreen(
                 deviceId = deviceId,
                 onBack = { navController.popBackStack() },
             )

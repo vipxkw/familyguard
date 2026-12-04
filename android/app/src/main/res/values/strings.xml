@@ -259,4 +259,55 @@
     <string name="parent_policy_invalid_quiz">奖励时长需为 1-120 分钟</string>
     <string name="parent_policy_invalid_bedtime">时间格式应为 HH:mm，例如 21:30</string>
     <string name="parent_policy_invalid_bedtime_same">开始与结束时间不能相同</string>
+    <!-- 家长端：设备日志 / 时段白名单 / 管控密码 -->
+    <string name="parent_events_title">设备日志</string>
+    <string name="parent_events_empty">还没有日志</string>
+    <string name="parent_events_total">共 %1$d 条 · 第 %2$d / %3$d 页</string>
+    <string name="parent_events_more">加载更多</string>
+    <string name="parent_events_detail">设备日志</string>
+    <string name="event_type_pair">配对</string>
+    <string name="event_type_policy">策略更新</string>
+    <string name="event_type_blocked">拦截</string>
+    <string name="event_type_install">安装应用</string>
+    <string name="event_type_uninstall">卸载应用</string>
+    <string name="event_type_uninstall_blocked">阻止卸载</string>
+    <string name="event_type_admin">管理员变更</string>
+    <string name="event_type_command">远程指令</string>
+    <string name="event_type_profile">资料更新</string>
+    <string name="event_type_other">其他</string>
+
+    <string name="parent_schedules_title">时段白名单</string>
+    <string name="parent_schedules_desc">在指定时间段内，只有白名单里的应用可以使用，其余一律锁住。</string>
+    <string name="parent_schedules_empty">还没有时段规则</string>
+    <string name="parent_schedules_add">新增时段</string>
+    <string name="parent_schedules_save">保存并下发</string>
+    <string name="parent_schedule_new">新建时段</string>
+    <string name="parent_schedule_edit">编辑时段</string>
+    <string name="parent_edit">编辑</string>
+    <string name="parent_schedule_delete">删除</string>
+    <string name="parent_schedule_label">名称</string>
+    <string name="parent_schedule_label_hint">例如：写作业</string>
+    <string name="parent_schedule_days">生效星期</string>
+    <string name="parent_schedule_start">开始（HH:mm）</string>
+    <string name="parent_schedule_end">结束（HH:mm）</string>
+    <string name="parent_schedule_apps">允许的应用 %1$d 个</string>
+    <string name="parent_schedule_apps_none">未选择应用（该时段全部禁用）</string>
+    <string name="parent_schedule_pick_apps">选择应用</string>
+    <string name="parent_schedule_invalid_time">时间格式应为 HH:mm，例如 19:00</string>
+    <string name="parent_schedule_invalid_days">请至少选择一天</string>
+    <string name="parent_schedule_invalid_same">开始与结束时间不能相同</string>
+    <string name="parent_schedule_apps_hint">勾选后仅这些应用可用，至少选一个才有效</string>
+
+    <string name="parent_pin_title">管控密码</string>
+    <string name="parent_pin_desc">4-6 位数字，临时退出受管应用或进入系统设置时使用。</string>
+    <string name="parent_pin_set">设置密码</string>
+    <string name="parent_pin_change">修改密码</string>
+    <string name="parent_pin_clear">清除密码</string>
+    <string name="parent_pin_input">新密码</string>
+    <string name="parent_pin_confirm">再次输入</string>
+    <string name="parent_pin_state_set">已设置</string>
+    <string name="parent_pin_state_unset">未设置</string>
+    <string name="parent_pin_invalid">密码需为 4-6 位数字</string>
+    <string name="parent_pin_mismatch">两次输入不一致</string>
+    <string name="parent_pin_saved">密码已保存并下发</string>
 </resources>

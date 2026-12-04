@@ -147,3 +147,33 @@ data class AppVersionResponse(
     val changelog: String = "",
     val force: Boolean = false,
 )
+
+/** 家长端事件日志的一条记录，字段与服务端 model.Event 对齐。 */
+@Serializable
+data class EventDto(
+    val id: Long = 0L,
+    val type: String = "",
+    @SerialName("package") val pkg: String = "",
+    val message: String = "",
+    val at: Long = 0L,
+)
+
+@Serializable
+data class EventsResponse(
+    val events: List<EventDto> = emptyList(),
+    val total: Int = 0,
+    val page: Int = 1,
+    val pages: Int = 1,
+    val size: Int = 20,
+)
+
+/** 设置管控密码：传明文 PIN，加盐哈希由服务端算；传空串表示清除。 */
+@Serializable
+data class PinRequest(val pin: String)
+
+@Serializable
+data class PinResponse(
+    val ok: Boolean = false,
+    val pinSet: Boolean = false,
+    val policy: com.family.guard.domain.model.Policy? = null,
+)

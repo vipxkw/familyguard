@@ -25,6 +25,8 @@ sealed interface PolicyEditUiState {
         val bedtimeEnd: String = "07:00",
         val requirePassword: Boolean = false,
         val guardSystem: Boolean = true,
+        /** 设备是否已经设置过管控密码，决定按钮显示「设置」还是「修改」。 */
+        val pinSet: Boolean = false,
         val saving: Boolean = false,
         /** 客户端校验失败时的文案 key，交给界面映射字符串资源。 */
         val invalid: String? = null,
@@ -70,6 +72,7 @@ class PolicyEditViewModel(
                         bedtimeEnd = loaded.bedtimeEnd.ifBlank { "07:00" },
                         requirePassword = loaded.requirePassword,
                         guardSystem = loaded.guardSystem,
+                        pinSet = loaded.appPasswordHash.isNotEmpty(),
                     )
                 }
                 .onFailure { _state.value = PolicyEditUiState.Error(it.message.orEmpty()) }
@@ -150,12 +153,31 @@ class PolicyEditViewModel(
                         bedtimeEnd = it.bedtimeEnd.ifBlank { "07:00" },
                         requirePassword = it.requirePassword,
                         guardSystem = it.guardSystem,
+                        pinSet = it.appPasswordHash.isNotEmpty(),
                     )
                 }
                 .onFailure {
                     _message.value = "fail"
                     _state.value = current.copy(saving = false)
                 }
+        }
+    }
+
+    /**
+     * 设置 / 清除管控密码。传空串表示清除。
+     * 校验放在界面层做（两次输入是否一致），这里只负责下发并回填状态。
+     */
+    fun setPin(pin: String) {
+        val current = _state.value as? PolicyEditUiState.Content ?: return
+        viewModelScope.launch {
+            repository.setPin(deviceId, pin)
+                .onSuccess { res ->
+                    // 用服务端回传的策略覆盖本地副本，否则下次整体保存会把旧哈希写回去
+                    res.policy?.let { policy = it }
+                    _state.value = current.copy(pinSet = res.pinSet)
+                    _message.value = "ok"
+                }
+                .onFailure { _message.value = "fail" }
         }
     }
 

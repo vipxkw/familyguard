@@ -64,6 +64,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/devices/{id}/command", s.withUser(s.handleCommand))
 	mux.HandleFunc("GET /api/devices/{id}/usage", s.withUser(s.handleUsage))
 	mux.HandleFunc("GET /api/devices/{id}/apps", s.withUser(s.handleDeviceApps))
+	mux.HandleFunc("GET /api/devices/{id}/events", s.withUser(s.handleDeviceEvents))
+	mux.HandleFunc("POST /api/devices/{id}/pin", s.withUser(s.handleSetDevicePin))
 	mux.HandleFunc("GET /api/paircode", s.withUser(s.handlePairCode))
 
 	// 被控端 API

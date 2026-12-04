@@ -7,11 +7,14 @@ import com.family.guard.data.remote.AppsRequest
 import com.family.guard.data.remote.CommandDto
 import com.family.guard.data.remote.CommandRequest
 import com.family.guard.data.remote.DeviceDto
+import com.family.guard.data.remote.EventsResponse
 import com.family.guard.data.remote.EventRequest
 import com.family.guard.data.remote.GuardApi
 import com.family.guard.data.remote.InstalledAppDto
 import com.family.guard.data.remote.LoginRequest
 import com.family.guard.data.remote.PairRequest
+import com.family.guard.data.remote.PinRequest
+import com.family.guard.data.remote.PinResponse
 import com.family.guard.data.remote.ProfileRequest
 import com.family.guard.data.remote.UsageItemDto
 import com.family.guard.data.remote.UsageReportDto
@@ -181,6 +184,20 @@ class GuardRepository(
         val base = normalizeBase(store.serverUrl())
         val token = store.parentToken() ?: error("not logged in")
         api.savePolicy("$base/api/devices/$id/policy", "Bearer $token", policy).policy
+    }
+
+    /** 家长端的设备事件日志，按页拉取（服务端已建 events(device_id,id) 索引）。 */
+    suspend fun events(deviceId: String, page: Int, size: Int = 20): Result<EventsResponse> = runCatching {
+        val base = normalizeBase(store.serverUrl())
+        val token = store.parentToken() ?: error("not logged in")
+        api.deviceEvents("$base/api/devices/$deviceId/events?page=$page&size=$size", "Bearer $token")
+    }
+
+    /** 设置或清除管控密码（pin 传空串表示清除）。哈希在服务端算，客户端不碰算法。 */
+    suspend fun setPin(deviceId: String, pin: String): Result<PinResponse> = runCatching {
+        val base = normalizeBase(store.serverUrl())
+        val token = store.parentToken() ?: error("not logged in")
+        api.setDevicePin("$base/api/devices/$deviceId/pin", "Bearer $token", PinRequest(pin))
     }
 
     suspend fun sendCommand(id: String, type: String): Result<Unit> = runCatching {

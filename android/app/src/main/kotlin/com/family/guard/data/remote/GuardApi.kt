@@ -50,6 +50,19 @@ interface GuardApi {
     ): UsageResponse
 
     @GET
+    suspend fun deviceEvents(
+        @Url url: String,
+        @Header("Authorization") auth: String,
+    ): EventsResponse
+
+    @POST
+    suspend fun setDevicePin(
+        @Url url: String,
+        @Header("Authorization") auth: String,
+        @Body body: PinRequest,
+    ): PinResponse
+
+    @GET
     suspend fun pairCode(
         @Url url: String,
         @Header("Authorization") auth: String,

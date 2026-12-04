@@ -50,6 +50,7 @@
     <string name="child_service_title">家庭守护正在运行</string>
     <string name="child_service_text">按家长设定的规则管控应用与使用时长</string>
     <string name="child_service_text_inactive">尚未激活管控，完成权限授予后开始生效</string>
+    <string name="child_service_text_ready">权限已就绪，完成设置向导后开始管控</string>
     <string name="child_not_activated_title">管控尚未激活</string>
     <string name="child_not_activated_hint">还差权限没给全，现在不会拦截任何应用。完成下方检查后立即生效。</string>
     <string name="child_action_activate">去激活</string>

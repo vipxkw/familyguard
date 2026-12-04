@@ -96,14 +96,22 @@ object GuardEnforcer {
      * 无障碍模式要求无障碍服务已开启，DeviceOwner 要求已成为设备所有者，Root 要求 su 可用。
      */
     fun isActivated(context: Context): Boolean {
-        val current = engine ?: return false
-        // 家长选定模式后，以选定模式的必备条件为准；没选则跟随自动检测出来的模式
-        val mode = GuardRuntime.selectedMode.value ?: current.mode
-        return when (mode) {
-            GuardMode.DEVICE_OWNER -> PermissionChecker.isDeviceOwner(context)
-            GuardMode.ROOT -> RootShell.cachedAvailable()
-            GuardMode.ACCESSIBILITY -> PermissionChecker.isAccessibilityEnabled(context)
-        }
+        // 先看家长选的模式是否已达成
+        val selected = GuardRuntime.selectedMode.value
+        if (selected != null && modeReady(context, selected)) return true
+        // 再看客观能力：只要有一条管控通道真正生效就算已激活。
+        // 典型场景：向导里选了无障碍，但设备上早被 root 激活成了设备所有者——
+        // 只按「所选模式」判定会一直显示「尚未激活」，而 DO 其实已经在工作。
+        return modeReady(context, GuardMode.DEVICE_OWNER) ||
+            modeReady(context, GuardMode.ACCESSIBILITY) ||
+            modeReady(context, GuardMode.ROOT)
+    }
+
+    /** 某个模式所需的系统能力是否已经具备。 */
+    private fun modeReady(context: Context, mode: GuardMode): Boolean = when (mode) {
+        GuardMode.DEVICE_OWNER -> PermissionChecker.isDeviceOwner(context)
+        GuardMode.ROOT -> RootShell.cachedAvailable()
+        GuardMode.ACCESSIBILITY -> PermissionChecker.isAccessibilityEnabled(context)
     }
 
     /**

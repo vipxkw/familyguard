@@ -46,6 +46,8 @@ class GuardService : Service() {
     private var lastTamperCheckAt = 0L
     private var lastActivationCheckAt = 0L
     private var lastTamperKey: String? = null
+    /** 上一次通知对应的状态（0=正常管控 1=已授权待完成引导 2=未激活），用于判断要不要重绘通知。 */
+    private var lastNotifyState = -1
 
     override fun onCreate() {
         super.onCreate()
@@ -82,9 +84,8 @@ class GuardService : Service() {
         // 权限和引导状态可能随时变化：未就绪时每轮复核，就绪后每 10 秒复核一次
         if (now - lastActivationCheckAt > 10_000L || !GuardRuntime.canEnforce) {
             lastActivationCheckAt = now
-            val wasReady = GuardRuntime.canEnforce
             refreshGates()
-            if (wasReady != GuardRuntime.canEnforce) startForegroundCompat()
+            refreshNotificationIfNeeded()
         }
         val canEnforce = GuardRuntime.canEnforce
 
@@ -230,7 +231,24 @@ class GuardService : Service() {
         }
     }
 
+    /**
+     * 通知要区分三态，不能只看 canEnforce：
+     * 权限都给了但引导没走完时，孩子端已经能管控，只是被闸门挡住，这时说「尚未激活」是错的。
+     */
+    private fun notifyState(): Int = when {
+        GuardRuntime.canEnforce -> 0
+        GuardRuntime.activated.value -> 1
+        else -> 2
+    }
+
+    private fun refreshNotificationIfNeeded() {
+        val state = notifyState()
+        if (state == lastNotifyState) return
+        startForegroundCompat()
+    }
+
     private fun startForegroundCompat() {
+        lastNotifyState = notifyState()
         val notification = buildNotification()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             ServiceCompat.startForeground(
@@ -251,10 +269,10 @@ class GuardService : Service() {
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val textRes = if (GuardRuntime.canEnforce) {
-            R.string.child_service_text
-        } else {
-            R.string.child_service_text_inactive
+        val textRes = when (notifyState()) {
+            0 -> R.string.child_service_text
+            1 -> R.string.child_service_text_ready
+            else -> R.string.child_service_text_inactive
         }
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_guard)

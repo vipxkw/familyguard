@@ -58,6 +58,14 @@ class PolicyStore(context: Context) {
         appContext.dataStore.edit { it[KEY_ROOT_GRANTED] = granted }
     }
 
+    /**
+     * 只写引导完成标记。引导完成不该依赖网络：上传资料失败时也要记住已经走完流程，
+     * 否则常驻服务下一次读偏好会把状态改回「未完成引导」，管控随之停摆。
+     */
+    suspend fun setOnboarded(value: Boolean) {
+        appContext.dataStore.edit { it[KEY_ONBOARDED] = value }
+    }
+
     suspend fun saveProfile(profile: ChildProfile) {
         appContext.dataStore.edit {
             it[KEY_CHILD_NAME] = profile.name

@@ -307,6 +307,11 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
     /** 引导一结束就打开管控闸门；权限没给全时 refreshActivation 仍会保持未激活。 */
     private fun markOnboarded() {
         GuardRuntime.setOnboarded(true)
+        // 先落盘再放行：GuardService 每 10 秒会从偏好里重读这个标记，
+        // 只改内存的话下一轮就被覆盖回 false，通知又会变回「尚未激活」。
+        viewModelScope.launch {
+            runCatching { ServiceLocator.policyStore.setOnboarded(true) }
+        }
         runCatching { GuardEnforcer.refreshActivation(getApplication()) }
     }
 

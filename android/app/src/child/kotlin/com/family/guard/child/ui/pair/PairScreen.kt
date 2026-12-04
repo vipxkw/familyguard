@@ -30,6 +30,8 @@ import com.family.guard.ui.components.EmptyState
 import com.family.guard.ui.components.ErrorState
 import com.family.guard.ui.components.GuardTopBar
 import com.family.guard.ui.components.LoadingState
+import com.family.guard.ui.components.IosPrimaryButton
+import com.family.guard.ui.components.IosTextField
 
 @Composable
 fun PairScreen(
@@ -65,7 +67,7 @@ fun PairScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                OutlinedTextField(
+                IosTextField(
                     value = current.server,
                     onValueChange = viewModel::onServerChange,
                     label = { Text(stringResource(R.string.child_pair_server)) },
@@ -77,7 +79,7 @@ fun PairScreen(
                     ),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                IosTextField(
                     value = current.code,
                     onValueChange = viewModel::onCodeChange,
                     label = { Text(stringResource(R.string.child_pair_code)) },
@@ -88,7 +90,7 @@ fun PairScreen(
                     ),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                IosTextField(
                     value = current.deviceName,
                     onValueChange = viewModel::onNameChange,
                     label = { Text(stringResource(R.string.child_pair_name)) },
@@ -106,7 +108,7 @@ fun PairScreen(
                 }
 
                 Spacer(Modifier.height(4.dp))
-                Button(
+                IosPrimaryButton(
                     onClick = { viewModel.submit(onPaired) },
                     enabled = !current.submitting,
                     modifier = Modifier

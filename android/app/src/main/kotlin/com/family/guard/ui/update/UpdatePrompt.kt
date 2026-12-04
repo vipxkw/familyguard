@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import com.family.guard.R
 import kotlinx.coroutines.launch
+import com.family.guard.ui.components.IosPrimaryButton
 
 /**
  * 启动时检查版本。服务端标记 force 时弹窗不可关闭，下载完成后直接调起系统安装页。
@@ -84,7 +85,7 @@ fun UpdatePrompt(channel: String) {
             }
         },
         confirmButton = {
-            Button(
+            IosPrimaryButton(
                 enabled = !downloading,
                 onClick = {
                     scope.launch {

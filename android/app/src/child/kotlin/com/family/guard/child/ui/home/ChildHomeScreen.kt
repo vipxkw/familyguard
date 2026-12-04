@@ -48,6 +48,9 @@ import com.family.guard.ui.components.SectionCard
 import com.family.guard.ui.components.UsageBarRow
 import com.family.guard.ui.components.localizedError
 import com.family.guard.ui.components.minutesText
+import com.family.guard.ui.components.IosCard
+import com.family.guard.ui.components.IosPrimaryButton
+import com.family.guard.ui.components.IosSecondaryButton
 
 @Composable
 fun ChildHomeScreen(
@@ -60,7 +63,8 @@ fun ChildHomeScreen(
     Scaffold(
         topBar = {
             GuardTopBar(
-                title = stringResource(R.string.child_home_title),
+                title = "",
+                largeTitle = stringResource(R.string.child_home_title),
                 onRefresh = viewModel::refresh,
             )
         },
@@ -99,14 +103,11 @@ private fun UnpairedContent(onOpenSetup: () -> Unit, onOpenPair: () -> Unit) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-            shape = RoundedCornerShape(16.dp),
-        ) {
-            Column(Modifier.padding(20.dp)) {
+        IosCard(contentPadding = PaddingValues(20.dp)) {
+            Column {
                 Text(
                     text = stringResource(R.string.child_status_unpaired),
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.headlineMedium,
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
@@ -114,12 +115,12 @@ private fun UnpairedContent(onOpenSetup: () -> Unit, onOpenPair: () -> Unit) {
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Spacer(Modifier.height(16.dp))
-                Button(onClick = onOpenPair, modifier = Modifier.fillMaxWidth()) {
+                IosPrimaryButton(onClick = onOpenPair, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.child_action_pair))
                 }
             }
         }
-        OutlinedButton(onClick = onOpenSetup, modifier = Modifier.fillMaxWidth()) {
+        IosSecondaryButton(onClick = onOpenSetup, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.child_action_permissions))
         }
     }
@@ -137,21 +138,19 @@ private fun ContentList(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(key = "hero") {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                shape = RoundedCornerShape(20.dp),
-            ) {
-                Column(Modifier.padding(20.dp)) {
+            IosCard(contentPadding = PaddingValues(20.dp)) {
+                Column {
                     Text(
                         text = state.deviceName.ifBlank { stringResource(R.string.child_home_title) },
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.headlineMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = stringResource(R.string.child_status_mode) + " · " + state.modeLabel,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(20.dp))
                     Row(modifier = Modifier.fillMaxWidth()) {
@@ -159,6 +158,7 @@ private fun ContentList(
                             Text(
                                 text = stringResource(R.string.child_today_usage),
                                 style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Text(
                                 text = minutesText(state.usedMinutes),
@@ -169,6 +169,7 @@ private fun ContentList(
                             Text(
                                 text = stringResource(R.string.child_remaining),
                                 style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Text(
                                 text = minutesText(state.remainingMinutes),
@@ -240,7 +241,7 @@ private fun ContentList(
                             style = MaterialTheme.typography.bodySmall,
                         )
                         Spacer(Modifier.height(12.dp))
-                        Button(onClick = onOpenSetup, modifier = Modifier.fillMaxWidth()) {
+                        IosPrimaryButton(onClick = onOpenSetup, modifier = Modifier.fillMaxWidth()) {
                             Text(stringResource(R.string.child_action_activate))
                         }
                     }
@@ -250,7 +251,7 @@ private fun ContentList(
 
         item(key = "actions") {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(
+                IosSecondaryButton(
                     onClick = onOpenSetup,
                     modifier = Modifier
                         .weight(1f)
@@ -258,7 +259,7 @@ private fun ContentList(
                 ) {
                     Text(stringResource(R.string.child_action_permissions))
                 }
-                Button(
+                IosPrimaryButton(
                     onClick = onSync,
                     modifier = Modifier
                         .weight(1f)

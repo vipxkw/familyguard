@@ -33,6 +33,7 @@ import com.family.guard.ui.components.EmptyState
 import com.family.guard.ui.components.ErrorState
 import com.family.guard.ui.components.GuardTopBar
 import com.family.guard.ui.components.LoadingState
+import com.family.guard.ui.components.IosPrimaryButton
 
 @Composable
 fun QuizScreen(
@@ -131,7 +132,7 @@ fun QuizScreen(
 
                 item(key = "submit") {
                     if (!current.submitted) {
-                        Button(
+                        IosPrimaryButton(
                             onClick = { viewModel.submit(onPassed) },
                             enabled = current.allAnswered,
                             modifier = Modifier
@@ -141,7 +142,7 @@ fun QuizScreen(
                             Text(stringResource(R.string.quiz_submit))
                         }
                     } else if (!current.passed) {
-                        Button(
+                        IosPrimaryButton(
                             onClick = onBack,
                             modifier = Modifier
                                 .fillMaxWidth()

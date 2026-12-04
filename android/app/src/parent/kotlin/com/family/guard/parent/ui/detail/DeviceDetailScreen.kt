@@ -42,6 +42,8 @@ import com.family.guard.ui.components.SectionCard
 import com.family.guard.ui.components.UsageBarRow
 import com.family.guard.ui.components.localizedError
 import com.family.guard.ui.components.minutesText
+import com.family.guard.ui.components.IosPrimaryButton
+import com.family.guard.ui.components.IosSecondaryButton
 
 @Composable
 fun DeviceDetailScreen(
@@ -103,7 +105,7 @@ fun DeviceDetailScreen(
                             Column(Modifier.padding(20.dp)) {
                                 Text(
                                     text = current.device.name.ifBlank { current.device.model },
-                                    style = MaterialTheme.typography.titleLarge,
+                                    style = MaterialTheme.typography.displaySmall,
                                 )
                                 Spacer(Modifier.height(6.dp))
                                 Text(
@@ -113,7 +115,7 @@ fun DeviceDetailScreen(
                                 )
                                 Spacer(Modifier.height(16.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Button(
+                                    IosPrimaryButton(
                                         onClick = { viewModel.sendCommand("lock") },
                                         enabled = !current.commandInFlight,
                                         modifier = Modifier
@@ -122,7 +124,7 @@ fun DeviceDetailScreen(
                                     ) {
                                         Text(stringResource(R.string.parent_action_lock))
                                     }
-                                    OutlinedButton(
+                                    IosSecondaryButton(
                                         onClick = { viewModel.sendCommand("unlock") },
                                         enabled = !current.commandInFlight,
                                         modifier = Modifier
@@ -140,7 +142,7 @@ fun DeviceDetailScreen(
                                     )
                                 }
                                 Spacer(Modifier.height(12.dp))
-                                OutlinedButton(
+                                IosSecondaryButton(
                                     onClick = { onOpenApps(deviceId) },
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -182,13 +184,13 @@ fun DeviceDetailScreen(
                                         stringResource(R.string.parent_bedtime_off)
                                     },
                                 )
-                                OutlinedButton(
+                                IosSecondaryButton(
                                     onClick = { onOpenPolicy(deviceId) },
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     Text(stringResource(R.string.parent_policy_edit))
                                 }
-                                OutlinedButton(
+                                IosSecondaryButton(
                                     onClick = { viewModel.sendCommand("sync") },
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
@@ -212,7 +214,7 @@ fun DeviceDetailScreen(
                                 )
                             },
                         ) {
-                            OutlinedButton(
+                            IosSecondaryButton(
                                 onClick = { onOpenRules(deviceId) },
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
@@ -232,7 +234,7 @@ fun DeviceDetailScreen(
                                 )
                             },
                         ) {
-                            OutlinedButton(
+                            IosSecondaryButton(
                                 onClick = { onOpenSchedules(deviceId) },
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
@@ -243,7 +245,7 @@ fun DeviceDetailScreen(
 
                     item(key = "events") {
                         SectionCard(title = stringResource(R.string.parent_events_detail)) {
-                            OutlinedButton(
+                            IosSecondaryButton(
                                 onClick = { onOpenEvents(deviceId) },
                                 modifier = Modifier.fillMaxWidth(),
                             ) {

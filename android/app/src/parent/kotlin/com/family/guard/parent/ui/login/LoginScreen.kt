@@ -30,6 +30,8 @@ import com.family.guard.R
 import com.family.guard.ui.components.EmptyState
 import com.family.guard.ui.components.ErrorState
 import com.family.guard.ui.components.LoadingState
+import com.family.guard.ui.components.IosPrimaryButton
+import com.family.guard.ui.components.IosTextField
 
 @Composable
 fun LoginScreen(
@@ -55,21 +57,22 @@ fun LoginScreen(
                     .fillMaxSize()
                     .padding(padding)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(horizontal = 20.dp, vertical = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
+                // iOS 的大标题（largeTitle）
                 Text(
                     text = stringResource(R.string.parent_login_title),
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.displayMedium,
                 )
                 Text(
                     text = stringResource(R.string.parent_login_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(8.dp))
 
-                OutlinedTextField(
+                IosTextField(
                     value = current.server,
                     onValueChange = viewModel::onServerChange,
                     label = { Text(stringResource(R.string.parent_server)) },
@@ -80,7 +83,7 @@ fun LoginScreen(
                     ),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                IosTextField(
                     value = current.username,
                     onValueChange = viewModel::onUsernameChange,
                     label = { Text(stringResource(R.string.parent_username)) },
@@ -88,7 +91,7 @@ fun LoginScreen(
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                IosTextField(
                     value = current.password,
                     onValueChange = viewModel::onPasswordChange,
                     label = { Text(stringResource(R.string.parent_password)) },
@@ -114,7 +117,7 @@ fun LoginScreen(
                 }
 
                 Spacer(Modifier.height(8.dp))
-                Button(
+                IosPrimaryButton(
                     onClick = { viewModel.submit(onLoggedIn) },
                     enabled = !current.submitting,
                     modifier = Modifier

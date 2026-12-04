@@ -57,6 +57,10 @@ import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import com.family.guard.ui.components.GuardTopBar
 import com.family.guard.ui.components.LoadingState
+import com.family.guard.ui.components.IosPrimaryButton
+import com.family.guard.ui.components.IosSecondaryButton
+import com.family.guard.ui.components.IosTextField
+import com.family.guard.ui.components.IosChip
 
 @Composable
 fun OnboardingScreen(
@@ -154,7 +158,7 @@ fun OnboardingScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         if (current.step > 0) {
-                            OutlinedButton(
+                            IosSecondaryButton(
                                 onClick = { viewModel.setStep(current.step - 1) },
                                 modifier = Modifier
                                     .weight(1f)
@@ -163,7 +167,7 @@ fun OnboardingScreen(
                                 Text(stringResource(R.string.onboard_prev))
                             }
                         }
-                        Button(
+                        IosPrimaryButton(
                             onClick = {
                                 when (current.step) {
                                     0 -> viewModel.setStep(1)
@@ -362,10 +366,10 @@ private fun ModeStep(
         )
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onRefresh) {
+            IosSecondaryButton(onClick = onRefresh) {
                 Text(stringResource(R.string.action_refresh))
             }
-            OutlinedButton(onClick = onOpenSetup) {
+            IosSecondaryButton(onClick = onOpenSetup) {
                 Text(stringResource(R.string.onboard_open_permissions))
             }
         }
@@ -450,7 +454,7 @@ private fun ChildInfoStep(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        OutlinedTextField(
+        IosTextField(
             value = state.name,
             onValueChange = onName,
             label = { Text(stringResource(R.string.onboard_name)) },
@@ -458,7 +462,7 @@ private fun ChildInfoStep(
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
             modifier = Modifier.fillMaxWidth(),
         )
-        OutlinedTextField(
+        IosTextField(
             value = state.age,
             onValueChange = onAge,
             label = { Text(stringResource(R.string.onboard_age)) },
@@ -473,7 +477,7 @@ private fun ChildInfoStep(
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(grades.size) { index ->
                 val grade = index + 1
-                FilterChip(
+                IosChip(
                     selected = state.grade == grade,
                     onClick = { onGrade(grade) },
                     label = { Text(grades[index]) },
@@ -516,7 +520,7 @@ private fun PairStep(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Button(
+        IosPrimaryButton(
             onClick = {
                 scanLauncher.launch(
                     ScanOptions().apply {
@@ -537,7 +541,7 @@ private fun PairStep(
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        OutlinedTextField(
+        IosTextField(
             value = state.server,
             onValueChange = onServer,
             label = { Text(stringResource(R.string.child_pair_server)) },
@@ -548,7 +552,7 @@ private fun PairStep(
             ),
             modifier = Modifier.fillMaxWidth(),
         )
-        OutlinedTextField(
+        IosTextField(
             value = state.code,
             onValueChange = onCode,
             label = { Text(stringResource(R.string.child_pair_code)) },
@@ -559,7 +563,7 @@ private fun PairStep(
             ),
             modifier = Modifier.fillMaxWidth(),
         )
-        OutlinedTextField(
+        IosTextField(
             value = state.deviceName,
             onValueChange = onDeviceName,
             label = { Text(stringResource(R.string.child_pair_name)) },

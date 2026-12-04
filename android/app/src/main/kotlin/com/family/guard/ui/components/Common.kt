@@ -3,36 +3,303 @@ package com.family.guard.ui.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.family.guard.R
+import com.family.guard.ui.theme.IosColors
+
+/* ------------------------------------------------------------------
+ * iOS 风格基础组件。统一 Ios 前缀，和 Material 原生组件区分；
+ * 屏幕里把 Button / OutlinedButton / OutlinedTextField / FilterChip / Switch
+ * 换成对应组件即可整体换皮。
+ * ------------------------------------------------------------------ */
+
+/** 分组卡片头：13 号灰字，对应 iOS 分组列表的 section header。 */
+@Composable
+fun IosSectionHeader(text: String, modifier: Modifier = Modifier, trailing: String? = null) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (trailing != null) {
+            Text(
+                text = trailing,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** iOS 白底圆角卡片（inset grouped）。 */
+@Composable
+fun IosCard(
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(16.dp),
+    content: @Composable () -> Unit,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(IosColors.CardRadius),
+        color = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(Modifier.padding(contentPadding)) { content() }
+    }
+}
+
+/** 列表行：主文字 + 可选副标题，右侧值 / 箭头 / 自定义尾部。 */
+@Composable
+fun IosRow(
+    title: String,
+    subtitle: String? = null,
+    value: String? = null,
+    showChevron: Boolean = false,
+    titleColor: Color = MaterialTheme.colorScheme.onSurface,
+    onClick: (() -> Unit)? = null,
+    trailing: @Composable (() -> Unit)? = null,
+) {
+    val row: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = titleColor,
+                )
+                if (subtitle != null) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (value != null) {
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            trailing?.invoke()
+            if (showChevron) {
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = "›",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+    if (onClick != null) {
+        Surface(onClick = onClick, color = Color.Transparent) { row() }
+    } else {
+        row()
+    }
+}
+
+/** 行间分隔线，左侧留 16dp（iOS 的 inset separator）。 */
+@Composable
+fun IosRowDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(start = 16.dp),
+        thickness = 0.5.dp,
+        color = MaterialTheme.colorScheme.outline,
+    )
+}
+
+/** 主按钮：蓝底白字、12 圆角、最小 50dp 高。 */
+@Composable
+fun IosPrimaryButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit,
+) {
+    Button(
+        onClick = onClick,
+        modifier = modifier.defaultMinSize(minHeight = 50.dp),
+        enabled = enabled,
+        shape = RoundedCornerShape(12.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = Color.White,
+            disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.32f),
+            disabledContentColor = Color.White.copy(alpha = 0.85f),
+        ),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+        content = content,
+    )
+}
+
+/** 次按钮：浅灰底蓝字（iOS tinted button）。 */
+@Composable
+fun IosSecondaryButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit,
+) {
+    Button(
+        onClick = onClick,
+        modifier = modifier.defaultMinSize(minHeight = 44.dp),
+        enabled = enabled,
+        shape = RoundedCornerShape(12.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+            contentColor = MaterialTheme.colorScheme.primary,
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+            disabledContentColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
+        ),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        content = content,
+    )
+}
+
+/** 输入框：浅灰填充 + 10 圆角，无下划线。 */
+@Composable
+fun IosTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    singleLine: Boolean = true,
+    label: @Composable (() -> Unit)? = null,
+    placeholder: @Composable (() -> Unit)? = null,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    trailingIcon: @Composable (() -> Unit)? = null,
+    isError: Boolean = false,
+    supportingText: @Composable (() -> Unit)? = null,
+    minLines: Int = 1,
+) {
+    TextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier,
+        enabled = enabled,
+        singleLine = singleLine,
+        minLines = minLines,
+        label = label,
+        placeholder = placeholder,
+        keyboardOptions = keyboardOptions,
+        visualTransformation = visualTransformation,
+        trailingIcon = trailingIcon,
+        isError = isError,
+        supportingText = supportingText,
+        shape = RoundedCornerShape(10.dp),
+        textStyle = MaterialTheme.typography.bodyLarge,
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surface,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+            disabledIndicatorColor = Color.Transparent,
+            cursorColor = MaterialTheme.colorScheme.primary,
+            focusedLabelColor = MaterialTheme.colorScheme.primary,
+        ),
+    )
+}
+
+/** 选项 chip：选中蓝底白字，未选中浅灰底。 */
+@Composable
+fun IosChip(
+    selected: Boolean,
+    onClick: () -> Unit,
+    label: @Composable () -> Unit,
+) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = label,
+        shape = RoundedCornerShape(8.dp),
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+            labelColor = MaterialTheme.colorScheme.onSurface,
+            selectedContainerColor = MaterialTheme.colorScheme.primary,
+            selectedLabelColor = Color.White,
+        ),
+        border = null,
+    )
+}
+
+/** 开关：iOS 绿。 */
+@Composable
+fun IosSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?) {
+    Switch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        colors = SwitchDefaults.colors(
+            checkedThumbColor = Color.White,
+            checkedTrackColor = IosColors.Green,
+            checkedBorderColor = Color.Transparent,
+            uncheckedThumbColor = Color.White,
+            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+            uncheckedBorderColor = Color.Transparent,
+        ),
+    )
+}
+
+/* ------------------------------------------------------------------
+ * 原有公共组件（换成 iOS 观感，签名保持不变，屏幕调用处不用改）
+ * ------------------------------------------------------------------ */
 
 @Composable
 fun LoadingState(modifier: Modifier = Modifier) {
@@ -43,7 +310,10 @@ fun LoadingState(modifier: Modifier = Modifier) {
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            CircularProgressIndicator(modifier = Modifier.size(32.dp))
+            CircularProgressIndicator(
+                modifier = Modifier.size(28.dp),
+                strokeWidth = 2.5.dp,
+            )
             Spacer(Modifier.height(12.dp))
             Text(
                 text = stringResource(R.string.state_loading),
@@ -59,7 +329,7 @@ fun EmptyState(message: String, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 40.dp),
+            .padding(horizontal = 32.dp, vertical = 40.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -86,14 +356,15 @@ fun ErrorState(message: String, onRetry: () -> Unit, modifier: Modifier = Modifi
                 color = MaterialTheme.colorScheme.error,
                 textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.height(12.dp))
-            OutlinedButton(onClick = onRetry) {
+            Spacer(Modifier.height(16.dp))
+            IosSecondaryButton(onClick = onRetry) {
                 Text(stringResource(R.string.action_retry))
             }
         }
     }
 }
 
+/** 分组卡片：标题在卡片外做 section header，内容放进白底圆角卡。 */
 @Composable
 fun SectionCard(
     title: String,
@@ -101,23 +372,22 @@ fun SectionCard(
     trailing: @Composable (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)),
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(text = title, style = MaterialTheme.typography.titleMedium)
-                trailing?.invoke()
-            }
-            Spacer(Modifier.height(12.dp))
-            content()
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            trailing?.invoke()
         }
+        IosCard { content() }
     }
 }
 
@@ -129,7 +399,7 @@ fun StatTile(label: String, value: String, modifier: Modifier = Modifier, hint: 
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(2.dp))
         Text(text = value, style = MaterialTheme.typography.headlineSmall)
         if (hint != null) {
             Text(
@@ -141,6 +411,7 @@ fun StatTile(label: String, value: String, modifier: Modifier = Modifier, hint: 
     }
 }
 
+/** 用量行：细进度条 + 蓝色填充。 */
 @Composable
 fun UsageBarRow(label: String, minutesText: String, progress: Float, modifier: Modifier = Modifier) {
     Column(modifier = modifier.fillMaxWidth()) {
@@ -157,7 +428,7 @@ fun UsageBarRow(label: String, minutesText: String, progress: Float, modifier: M
             Spacer(Modifier.width(8.dp))
             Text(
                 text = minutesText,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -167,44 +438,85 @@ fun UsageBarRow(label: String, minutesText: String, progress: Float, modifier: M
             modifier = Modifier
                 .fillMaxWidth()
                 .height(6.dp),
+            color = MaterialTheme.colorScheme.primary,
             trackColor = MaterialTheme.colorScheme.surfaceVariant,
+            strokeCap = StrokeCap.Round,
         )
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * iOS 导航栏：44dp 高、标题居中、返回在左、动作在右，底部 0.5dp 分隔线。
+ */
 @Composable
 fun GuardTopBar(
     title: String,
     onBack: (() -> Unit)? = null,
     onRefresh: (() -> Unit)? = null,
+    largeTitle: String? = null,
 ) {
-    TopAppBar(
-        title = { Text(text = title, style = MaterialTheme.typography.titleLarge) },
-        navigationIcon = {
-            if (onBack != null) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.cd_back),
-                    )
+    Surface(color = MaterialTheme.colorScheme.background) {
+        Column {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .height(44.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // 左右各留 72dp，保证标题真正居中
+                Box(
+                    modifier = Modifier.width(72.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (onBack != null) {
+                        IconButton(onClick = onBack, modifier = Modifier.size(44.dp)) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.cd_back),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f),
+                )
+                Box(
+                    modifier = Modifier.width(72.dp),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    if (onRefresh != null) {
+                        IconButton(onClick = onRefresh, modifier = Modifier.size(44.dp)) {
+                            Icon(
+                                imageVector = Icons.Filled.Refresh,
+                                contentDescription = stringResource(R.string.cd_refresh),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
                 }
             }
-        },
-        actions = {
-            if (onRefresh != null) {
-                IconButton(onClick = onRefresh) {
-                    Icon(
-                        imageVector = Icons.Filled.Refresh,
-                        contentDescription = stringResource(R.string.cd_refresh),
-                    )
-                }
+            if (largeTitle != null) {
+                // iOS 的 largeTitle：导航栏下方 34 号粗体，随内容一起滚动
+                Text(
+                    text = largeTitle,
+                    style = MaterialTheme.typography.displayLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 10.dp),
+                )
+            } else {
+                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
             }
-        },
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.background,
-        ),
-    )
+        }
+    }
 }
 
 @Composable
@@ -237,7 +549,8 @@ fun minutesText(minutes: Int): String = when {
     else -> stringResource(R.string.unit_hours_minutes, minutes / 60, minutes % 60)
 }
 
-/** 需要改动系统状态的操作统一走这里二次确认，避免「点一下就悄悄改了系统」。 */@Composable
+/** 需要改动系统状态的操作统一走这里二次确认，避免「点一下就悄悄改了系统」。 */
+@Composable
 fun ConfirmActionDialog(
     title: String,
     message: String,
@@ -245,15 +558,21 @@ fun ConfirmActionDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    androidx.compose.material3.AlertDialog(
+    AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        shape = RoundedCornerShape(14.dp),
+        title = {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+            )
+        },
         text = { Text(message, style = MaterialTheme.typography.bodySmall) },
         confirmButton = {
-            androidx.compose.material3.TextButton(onClick = onConfirm) { Text(confirmText) }
+            TextButton(onClick = onConfirm) { Text(confirmText) }
         },
         dismissButton = {
-            androidx.compose.material3.TextButton(onClick = onDismiss) {
+            TextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.action_cancel))
             }
         },

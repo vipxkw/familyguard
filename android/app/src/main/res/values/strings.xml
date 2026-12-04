@@ -171,6 +171,7 @@
 
     <string name="parent_devices_title">我的设备</string>
     <string name="parent_pair_code">配对码</string>
+    <string name="parent_pair_code_copied">配对码已复制</string>
     <string name="parent_pair_code_hint">在孩子端输入此配对码即可绑定</string>
     <string name="parent_no_devices">还没有绑定设备</string>
     <string name="parent_no_devices_hint">在孩子手机上安装孩子端，输入上方配对码</string>

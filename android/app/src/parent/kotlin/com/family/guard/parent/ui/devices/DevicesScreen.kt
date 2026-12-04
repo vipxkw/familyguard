@@ -17,8 +17,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -26,8 +24,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.family.guard.R
@@ -36,6 +38,10 @@ import com.family.guard.ui.components.ErrorState
 import com.family.guard.ui.components.GuardTopBar
 import com.family.guard.ui.components.LoadingState
 import com.family.guard.ui.components.localizedError
+import com.family.guard.ui.components.IosCard
+import com.family.guard.ui.components.IosPrimaryButton
+import com.family.guard.ui.components.copyToClipboard
+import com.family.guard.ui.theme.IosColors
 
 @Composable
 fun DevicesScreen(
@@ -47,7 +53,8 @@ fun DevicesScreen(
     Scaffold(
         topBar = {
             GuardTopBar(
-                title = stringResource(R.string.parent_devices_title),
+                title = "",
+                largeTitle = stringResource(R.string.parent_devices_title),
                 onRefresh = viewModel::refresh,
             )
         },
@@ -87,24 +94,32 @@ fun DevicesScreen(
 
 @Composable
 private fun PairCodeCard(code: String) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            Text(
-                text = stringResource(R.string.parent_pair_code),
-                style = MaterialTheme.typography.labelSmall,
-            )
-            Text(
-                text = code,
-                style = MaterialTheme.typography.headlineSmall,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.parent_pair_code_hint),
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
+    val context = LocalContext.current
+    IosCard(contentPadding = PaddingValues(20.dp)) {
+        Text(
+            text = stringResource(R.string.parent_pair_code),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(6.dp))
+        // 配对码放大 + 字距，点一下复制，省得家长手抄
+        Text(
+            text = code,
+            style = MaterialTheme.typography.displaySmall.copy(
+                fontFamily = FontFamily.Monospace,
+                letterSpacing = 6.sp,
+                color = MaterialTheme.colorScheme.primary,
+            ),
+            modifier = Modifier.clickable {
+                copyToClipboard(context, code, R.string.parent_pair_code_copied)
+            },
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = stringResource(R.string.parent_pair_code_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -117,8 +132,8 @@ private fun EmptyDevices(pairCode: String, onRefresh: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         PairCodeCard(pairCode)
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        IosCard(contentPadding = PaddingValues(24.dp)) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = stringResource(R.string.parent_no_devices),
                     style = MaterialTheme.typography.titleMedium,
@@ -130,7 +145,7 @@ private fun EmptyDevices(pairCode: String, onRefresh: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(16.dp))
-                Button(onClick = onRefresh) {
+                IosPrimaryButton(onClick = onRefresh) {
                     Text(stringResource(R.string.action_refresh))
                 }
             }
@@ -140,44 +155,53 @@ private fun EmptyDevices(pairCode: String, onRefresh: () -> Unit) {
 
 @Composable
 private fun DeviceCard(device: DeviceDto, onClick: () -> Unit) {
-    Card(modifier = Modifier
-        .fillMaxWidth()
-        .clickable(onClick = onClick)) {
-        Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .background(
-                            if (device.online) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.outline,
-                            CircleShape,
-                        ),
-                )
-                Spacer(Modifier.size(8.dp))
+    IosCard(contentPadding = PaddingValues(0.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(10.dp)
+                    .background(
+                        if (device.online) IosColors.Green else MaterialTheme.colorScheme.outline,
+                        CircleShape,
+                    ),
+            )
+            Spacer(Modifier.size(12.dp))
+            Column(Modifier.weight(1f)) {
                 Text(
                     text = device.name.ifBlank { device.model },
                     style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = if (device.online) {
-                        stringResource(R.string.parent_device_online)
-                    } else {
-                        stringResource(R.string.parent_device_offline)
-                    },
-                    style = MaterialTheme.typography.labelSmall,
+                    text = "${device.model} · Android ${device.sdk} · " +
+                        stringResource(R.string.parent_battery, device.battery),
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
                 )
             }
-            Spacer(Modifier.height(8.dp))
             Text(
-                text = "${device.model} · Android ${device.sdk} · " +
-                    stringResource(R.string.parent_battery, device.battery),
+                text = if (device.online) {
+                    stringResource(R.string.parent_device_online)
+                } else {
+                    stringResource(R.string.parent_device_offline)
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.size(4.dp))
+            Text(
+                text = "›",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

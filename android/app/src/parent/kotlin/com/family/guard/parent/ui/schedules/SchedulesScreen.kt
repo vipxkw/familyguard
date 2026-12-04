@@ -48,6 +48,10 @@ import com.family.guard.ui.components.ErrorState
 import com.family.guard.ui.components.GuardTopBar
 import com.family.guard.ui.components.LoadingState
 import com.family.guard.ui.components.localizedError
+import com.family.guard.ui.components.IosPrimaryButton
+import com.family.guard.ui.components.IosSecondaryButton
+import com.family.guard.ui.components.IosTextField
+import com.family.guard.ui.components.IosChip
 
 private val DAY_LABELS = listOf("一", "二", "三", "四", "五", "六", "日")
 
@@ -140,7 +144,7 @@ private fun ScheduleList(state: SchedulesUiState, viewModel: SchedulesViewModel)
             }
         }
         Column(Modifier.padding(16.dp)) {
-            OutlinedButton(
+            IosSecondaryButton(
                 onClick = viewModel::startNew,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -149,7 +153,7 @@ private fun ScheduleList(state: SchedulesUiState, viewModel: SchedulesViewModel)
                 Text(stringResource(R.string.parent_schedules_add))
             }
             Spacer(Modifier.height(8.dp))
-            Button(
+            IosPrimaryButton(
                 onClick = viewModel::save,
                 enabled = !state.saving,
                 modifier = Modifier
@@ -200,7 +204,7 @@ private fun ScheduleCard(window: ScheduleWindow, onEdit: () -> Unit, onDelete: (
             )
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onEdit) {
+                IosSecondaryButton(onClick = onEdit) {
                     Text(stringResource(R.string.parent_edit))
                 }
                 TextButton(onClick = onDelete) {
@@ -224,7 +228,7 @@ private fun ScheduleEditor(state: SchedulesUiState, viewModel: SchedulesViewMode
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        OutlinedTextField(
+        IosTextField(
             value = draft.label,
             onValueChange = viewModel::onLabelChange,
             label = { Text(stringResource(R.string.parent_schedule_label)) },
@@ -239,7 +243,7 @@ private fun ScheduleEditor(state: SchedulesUiState, viewModel: SchedulesViewMode
         )
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             (1..7).forEach { day ->
-                FilterChip(
+                IosChip(
                     selected = day in draft.days,
                     onClick = { viewModel.toggleDay(day) },
                     label = { Text(DAY_LABELS[day - 1]) },
@@ -248,14 +252,14 @@ private fun ScheduleEditor(state: SchedulesUiState, viewModel: SchedulesViewMode
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedTextField(
+            IosTextField(
                 value = draft.start,
                 onValueChange = viewModel::onStartChange,
                 label = { Text(stringResource(R.string.parent_schedule_start)) },
                 singleLine = true,
                 modifier = Modifier.weight(1f),
             )
-            OutlinedTextField(
+            IosTextField(
                 value = draft.end,
                 onValueChange = viewModel::onEndChange,
                 label = { Text(stringResource(R.string.parent_schedule_end)) },
@@ -264,7 +268,7 @@ private fun ScheduleEditor(state: SchedulesUiState, viewModel: SchedulesViewMode
             )
         }
 
-        OutlinedButton(
+        IosSecondaryButton(
             onClick = viewModel::openPicker,
             modifier = Modifier
                 .fillMaxWidth()
@@ -297,7 +301,7 @@ private fun ScheduleEditor(state: SchedulesUiState, viewModel: SchedulesViewMode
             )
         }
 
-        Button(
+        IosPrimaryButton(
             onClick = viewModel::confirmDraft,
             modifier = Modifier
                 .fillMaxWidth()
@@ -305,7 +309,7 @@ private fun ScheduleEditor(state: SchedulesUiState, viewModel: SchedulesViewMode
         ) {
             Text(stringResource(R.string.action_save))
         }
-        OutlinedButton(
+        IosSecondaryButton(
             onClick = viewModel::cancelDraft,
             modifier = Modifier
                 .fillMaxWidth()

@@ -36,6 +36,7 @@ import com.family.guard.ui.components.localizedError
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import com.family.guard.ui.components.IosSecondaryButton
 
 @Composable
 fun EventsScreen(
@@ -126,7 +127,7 @@ fun EventsScreen(
                         }
                         if (current.hasMore) {
                             item(key = "more") {
-                                OutlinedButton(
+                                IosSecondaryButton(
                                     onClick = viewModel::loadMore,
                                     enabled = !current.loadingMore,
                                     modifier = Modifier

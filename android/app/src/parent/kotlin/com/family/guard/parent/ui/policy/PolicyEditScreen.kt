@@ -45,6 +45,10 @@ import com.family.guard.ui.components.GuardTopBar
 import com.family.guard.ui.components.LoadingState
 import com.family.guard.ui.components.SectionCard
 import com.family.guard.ui.components.localizedError
+import com.family.guard.ui.components.IosPrimaryButton
+import com.family.guard.ui.components.IosSecondaryButton
+import com.family.guard.ui.components.IosTextField
+import com.family.guard.ui.components.IosSwitch
 
 @Composable
 fun PolicyEditScreen(
@@ -94,7 +98,7 @@ fun PolicyEditScreen(
                     item(key = "daily") {
                         SectionCard(title = stringResource(R.string.parent_daily_limit)) {
                             Column {
-                                OutlinedTextField(
+                                IosTextField(
                                     value = current.dailyLimit,
                                     onValueChange = viewModel::onDailyLimitChange,
                                     singleLine = true,
@@ -125,7 +129,7 @@ fun PolicyEditScreen(
                                 // 开关关掉时连输入框一起收起来，避免误以为还在生效
                                 if (current.quizEnabled) {
                                     Spacer(Modifier.height(12.dp))
-                                    OutlinedTextField(
+                                    IosTextField(
                                         value = current.quizMinutes,
                                         onValueChange = viewModel::onQuizMinutesChange,
                                         label = { Text(stringResource(R.string.parent_quiz_minutes_label)) },
@@ -152,14 +156,14 @@ fun PolicyEditScreen(
                                 if (current.bedtimeEnabled) {
                                     Spacer(Modifier.height(12.dp))
                                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        OutlinedTextField(
+                                        IosTextField(
                                             value = current.bedtimeStart,
                                             onValueChange = viewModel::onBedtimeStartChange,
                                             label = { Text(stringResource(R.string.parent_bedtime_start_label)) },
                                             singleLine = true,
                                             modifier = Modifier.weight(1f),
                                         )
-                                        OutlinedTextField(
+                                        IosTextField(
                                             value = current.bedtimeEnd,
                                             onValueChange = viewModel::onBedtimeEndChange,
                                             label = { Text(stringResource(R.string.parent_bedtime_end_label)) },
@@ -205,7 +209,7 @@ fun PolicyEditScreen(
                                         style = MaterialTheme.typography.bodyMedium,
                                         modifier = Modifier.weight(1f),
                                     )
-                                    OutlinedButton(onClick = { showPinDialog = true }) {
+                                    IosSecondaryButton(onClick = { showPinDialog = true }) {
                                         Text(
                                             if (current.pinSet) {
                                                 stringResource(R.string.parent_pin_change)
@@ -247,7 +251,7 @@ fun PolicyEditScreen(
                     }
 
                     item(key = "save") {
-                        Button(
+                        IosPrimaryButton(
                             onClick = viewModel::save,
                             enabled = !current.saving,
                             modifier = Modifier
@@ -291,7 +295,7 @@ private fun PinDialog(
         title = { Text(stringResource(R.string.parent_pin_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
+                IosTextField(
                     value = pin,
                     onValueChange = { pin = it.filter { ch -> ch.isDigit() }.take(6); error = null },
                     label = { Text(stringResource(R.string.parent_pin_input)) },
@@ -299,7 +303,7 @@ private fun PinDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                IosTextField(
                     value = confirm,
                     onValueChange = { confirm = it.filter { ch -> ch.isDigit() }.take(6); error = null },
                     label = { Text(stringResource(R.string.parent_pin_confirm)) },
@@ -364,7 +368,7 @@ private fun SwitchRow(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        IosSwitch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 
@@ -389,7 +393,7 @@ private fun ToggleRow(
                 )
             }
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        IosSwitch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 

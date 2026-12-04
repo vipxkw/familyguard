@@ -41,6 +41,10 @@ import com.family.guard.ui.components.GuardTopBar
 import com.family.guard.ui.components.LoadingState
 import com.family.guard.ui.components.localizedError
 import com.family.guard.ui.components.minutesText
+import com.family.guard.ui.components.IosPrimaryButton
+import com.family.guard.ui.components.IosSecondaryButton
+import com.family.guard.ui.components.IosChip
+import com.family.guard.ui.components.IosSwitch
 
 @Composable
 fun AppListScreen(
@@ -90,14 +94,14 @@ fun AppListScreen(
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        FilterChip(
+                        IosChip(
                             selected = !current.showSystem,
                             onClick = { viewModel.setShowSystem(false) },
                             label = {
                                 Text(stringResource(R.string.parent_apps_user_tab, current.userApps.size))
                             },
                         )
-                        FilterChip(
+                        IosChip(
                             selected = current.showSystem,
                             onClick = { viewModel.setShowSystem(true) },
                             label = {
@@ -150,7 +154,7 @@ fun AppListScreen(
                                             maxLines = 1,
                                         )
                                     }
-                                    OutlinedButton(onClick = { viewModel.cycleLimit(app.pkg) }) {
+                                    IosSecondaryButton(onClick = { viewModel.cycleLimit(app.pkg) }) {
                                         Text(
                                             if (app.limitMinutes <= 0) {
                                                 stringResource(R.string.parent_rule_unlimited)
@@ -160,7 +164,7 @@ fun AppListScreen(
                                         )
                                     }
                                     Spacer(Modifier.size(8.dp))
-                                    Switch(
+                                    IosSwitch(
                                         checked = app.locked,
                                         onCheckedChange = { viewModel.toggleLocked(app.pkg, it) },
                                     )
@@ -168,7 +172,7 @@ fun AppListScreen(
                             }
                         }
                     }
-                    Button(
+                    IosPrimaryButton(
                         onClick = viewModel::save,
                         enabled = !current.saving,
                         modifier = Modifier

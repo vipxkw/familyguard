@@ -43,6 +43,9 @@ import com.family.guard.child.ui.quiz.QuizScreen
 import com.family.guard.domain.model.BlockReason
 import com.family.guard.ui.components.LoadingState
 import com.family.guard.ui.components.minutesText
+import com.family.guard.ui.components.IosPrimaryButton
+import com.family.guard.ui.components.IosSecondaryButton
+import com.family.guard.ui.components.IosTextField
 
 @Composable
 fun LockScreen(
@@ -123,7 +126,7 @@ fun LockScreen(
 
                     if (content.canQuiz) {
                         Spacer(Modifier.height(24.dp))
-                        Button(
+                        IosPrimaryButton(
                             onClick = viewModel::openQuiz,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -140,7 +143,7 @@ fun LockScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
+                    IosTextField(
                         value = content.pin,
                         onValueChange = viewModel::onPinChange,
                         singleLine = true,
@@ -158,7 +161,7 @@ fun LockScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.height(12.dp))
-                    Button(
+                    IosPrimaryButton(
                         onClick = viewModel::submitPin,
                         enabled = content.pin.isNotEmpty(),
                         modifier = Modifier
@@ -168,7 +171,7 @@ fun LockScreen(
                         Text(stringResource(R.string.action_confirm))
                     }
                     Spacer(Modifier.height(12.dp))
-                    OutlinedButton(
+                    IosSecondaryButton(
                         onClick = {
                             onDismiss()
                             val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)

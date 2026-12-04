@@ -51,6 +51,8 @@ import com.family.guard.ui.components.GuardTopBar
 import com.family.guard.ui.components.LoadingState
 import com.family.guard.ui.components.SectionCard
 import com.family.guard.ui.components.localizedError
+import com.family.guard.ui.components.IosSecondaryButton
+import com.family.guard.ui.components.IosTextField
 
 @Composable
 fun SetupScreen(
@@ -300,7 +302,7 @@ fun SetupScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Spacer(Modifier.height(12.dp))
-                            OutlinedButton(
+                            IosSecondaryButton(
                                 onClick = { showReleaseDialog = true },
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
@@ -394,7 +396,7 @@ private fun ReleaseDialog(
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
+                IosTextField(
                     value = pin,
                     onValueChange = { input ->
                         pin = input.filter { it.isDigit() }.take(6)

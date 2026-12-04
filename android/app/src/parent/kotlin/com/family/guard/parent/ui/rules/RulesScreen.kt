@@ -39,6 +39,9 @@ import com.family.guard.ui.components.ErrorState
 import com.family.guard.ui.components.GuardTopBar
 import com.family.guard.ui.components.LoadingState
 import com.family.guard.ui.components.localizedError
+import com.family.guard.ui.components.IosPrimaryButton
+import com.family.guard.ui.components.IosSecondaryButton
+import com.family.guard.ui.components.IosSwitch
 
 @Composable
 fun RulesScreen(
@@ -120,11 +123,11 @@ fun RulesScreen(
                                                 style = MaterialTheme.typography.titleMedium,
                                             )
                                         }
-                                        OutlinedButton(onClick = { viewModel.changeLimit(rule.pkg, -10) }) {
+                                        IosSecondaryButton(onClick = { viewModel.changeLimit(rule.pkg, -10) }) {
                                             Text("−10")
                                         }
                                         Spacer(Modifier.size(8.dp))
-                                        OutlinedButton(onClick = { viewModel.changeLimit(rule.pkg, 10) }) {
+                                        IosSecondaryButton(onClick = { viewModel.changeLimit(rule.pkg, 10) }) {
                                             Text("+10")
                                         }
                                     }
@@ -138,7 +141,7 @@ fun RulesScreen(
                                             style = MaterialTheme.typography.bodySmall,
                                             modifier = Modifier.weight(1f),
                                         )
-                                        Switch(
+                                        IosSwitch(
                                             checked = rule.locked,
                                             onCheckedChange = { viewModel.toggleLocked(rule.pkg, it) },
                                         )
@@ -147,7 +150,7 @@ fun RulesScreen(
                             }
                         }
                     }
-                    Button(
+                    IosPrimaryButton(
                         onClick = viewModel::save,
                         enabled = !current.saving,
                         modifier = Modifier

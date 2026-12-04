@@ -49,6 +49,7 @@ fun DeviceDetailScreen(
     onBack: () -> Unit,
     onOpenRules: (String) -> Unit,
     onOpenApps: (String) -> Unit,
+    onOpenPolicy: (String) -> Unit,
     viewModel: DeviceDetailViewModel = viewModel(factory = DeviceDetailViewModel.factory(deviceId)),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -158,19 +159,33 @@ fun DeviceDetailScreen(
                                 )
                                 PolicyRow(
                                     label = stringResource(R.string.parent_bedtime),
-                                    value = stringResource(
-                                        R.string.parent_bedtime_value,
-                                        current.policy.bedtimeStart,
-                                        current.policy.bedtimeEnd,
-                                    ),
+                                    value = if (current.policy.bedtimeStart.isBlank()) {
+                                        stringResource(R.string.parent_bedtime_off)
+                                    } else {
+                                        stringResource(
+                                            R.string.parent_bedtime_value,
+                                            current.policy.bedtimeStart,
+                                            current.policy.bedtimeEnd,
+                                        )
+                                    },
                                 )
                                 PolicyRow(
                                     label = stringResource(R.string.parent_quiz_reward_label),
-                                    value = stringResource(
-                                        R.string.parent_rule_minutes_value,
-                                        current.policy.quizPassMinutes,
-                                    ),
+                                    value = if (current.policy.quizEnabled) {
+                                        stringResource(
+                                            R.string.parent_rule_minutes_value,
+                                            current.policy.quizPassMinutes,
+                                        )
+                                    } else {
+                                        stringResource(R.string.parent_bedtime_off)
+                                    },
                                 )
+                                OutlinedButton(
+                                    onClick = { onOpenPolicy(deviceId) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(stringResource(R.string.parent_policy_edit))
+                                }
                                 OutlinedButton(
                                     onClick = { viewModel.sendCommand("sync") },
                                     modifier = Modifier.fillMaxWidth(),

@@ -17,6 +17,9 @@ object PolicyEvaluator {
         runCatching { LocalTime.parse(raw) }.getOrDefault(fallback)
 
     fun isBedtime(policy: Policy, now: LocalTime): Boolean {
+        // 家长关掉宵禁开关时，服务端把起止时间存成空字符串，这里必须当作「没有宵禁」，
+        // 不能落到默认值上，否则关了还在锁屏。
+        if (policy.bedtimeStart.isBlank() || policy.bedtimeEnd.isBlank()) return false
         val start = parseTime(policy.bedtimeStart, LocalTime.of(21, 30))
         val end = parseTime(policy.bedtimeEnd, LocalTime.of(7, 0))
         if (start == end) return false

@@ -471,8 +471,15 @@ func (s *Server) actionSavePolicy(w http.ResponseWriter, r *http.Request, uid in
 
 	p := old
 	p.DailyLimitMinutes = atoiDefault(r.FormValue("dailyLimit"), old.DailyLimitMinutes)
-	p.BedtimeStart = orDefault(r.FormValue("bedtimeStart"), old.BedtimeStart)
-	p.BedtimeEnd = orDefault(r.FormValue("bedtimeEnd"), old.BedtimeEnd)
+	// 宵禁改成开关式：关掉就存空字符串，孩子端据此判定「没有宵禁」，
+	// 不能沿用旧值，否则家长关掉开关其实没生效。
+	if r.FormValue("bedtimeEnabled") == "on" {
+		p.BedtimeStart = orDefault(r.FormValue("bedtimeStart"), "21:30")
+		p.BedtimeEnd = orDefault(r.FormValue("bedtimeEnd"), "07:00")
+	} else {
+		p.BedtimeStart = ""
+		p.BedtimeEnd = ""
+	}
 	p.RequirePassword = r.FormValue("requirePassword") == "on"
 	p.QuizEnabled = r.FormValue("quizEnabled") == "on"
 	p.GuardSystem = r.FormValue("guardSystem") == "on"

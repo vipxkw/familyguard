@@ -152,31 +152,55 @@
           <input name="dailyLimit" type="number" min="0" max="1440" value="{{.Policy.DailyLimitMinutes}}"
             class="h-11 w-full rounded-xl border border-slate-200 px-3 dark:border-slate-700 dark:bg-slate-950">
         </label>
-        <label class="block text-sm">
-          <span class="mb-1 block text-slate-600 dark:text-slate-300">答题奖励时长（分钟）</span>
-          <input name="quizPassMinutes" type="number" min="1" max="120" value="{{.Policy.QuizPassMinutes}}"
-            class="h-11 w-full rounded-xl border border-slate-200 px-3 dark:border-slate-700 dark:bg-slate-950">
+      </div>
+
+      <div class="mt-4 rounded-xl border border-slate-200 p-4 dark:border-slate-800">
+        <label class="flex items-start justify-between gap-4">
+          <span class="min-w-0">
+            <span class="block text-sm font-medium">答题奖励</span>
+            <span class="mt-1 block text-xs text-slate-500 dark:text-slate-400">时长用完后答对题目可以继续使用，避免一刀切锁死。</span>
+          </span>
+          <input type="checkbox" name="quizEnabled" data-toggle="quizField" class="peer sr-only"
+            {{if .Policy.QuizEnabled}}checked{{end}}>
+          <span class="relative mt-0.5 h-6 w-11 shrink-0 rounded-full bg-slate-300 transition peer-checked:bg-indigo-600 dark:bg-slate-700 after:absolute after:left-0.5 after:top-0.5 after:size-5 after:rounded-full after:bg-white after:shadow after:transition-transform after:content-[''] peer-checked:after:translate-x-5"></span>
         </label>
-        <label class="block text-sm">
-          <span class="mb-1 block text-slate-600 dark:text-slate-300">宵禁开始</span>
-          <input name="bedtimeStart" type="time" value="{{.Policy.BedtimeStart}}"
-            class="h-11 w-full rounded-xl border border-slate-200 px-3 dark:border-slate-700 dark:bg-slate-950">
+        <div id="quizField" class="mt-4 hidden">
+          <label class="block text-sm">
+            <span class="mb-1 block text-slate-600 dark:text-slate-300">每次答对奖励（分钟）</span>
+            <input name="quizPassMinutes" type="number" min="1" max="120" value="{{.Policy.QuizPassMinutes}}"
+              class="h-11 w-full rounded-xl border border-slate-200 px-3 dark:border-slate-700 dark:bg-slate-950">
+          </label>
+        </div>
+      </div>
+
+      <div class="mt-3 rounded-xl border border-slate-200 p-4 dark:border-slate-800">
+        <label class="flex items-start justify-between gap-4">
+          <span class="min-w-0">
+            <span class="block text-sm font-medium">宵禁</span>
+            <span class="mt-1 block text-xs text-slate-500 dark:text-slate-400">到点后除白名单外全部锁屏，次日自动解除。</span>
+          </span>
+          <input type="checkbox" name="bedtimeEnabled" data-toggle="bedtimeField" class="peer sr-only"
+            {{if .Policy.BedtimeStart}}checked{{end}}>
+          <span class="relative mt-0.5 h-6 w-11 shrink-0 rounded-full bg-slate-300 transition peer-checked:bg-indigo-600 dark:bg-slate-700 after:absolute after:left-0.5 after:top-0.5 after:size-5 after:rounded-full after:bg-white after:shadow after:transition-transform after:content-[''] peer-checked:after:translate-x-5"></span>
         </label>
-        <label class="block text-sm">
-          <span class="mb-1 block text-slate-600 dark:text-slate-300">宵禁结束</span>
-          <input name="bedtimeEnd" type="time" value="{{.Policy.BedtimeEnd}}"
-            class="h-11 w-full rounded-xl border border-slate-200 px-3 dark:border-slate-700 dark:bg-slate-950">
-        </label>
+        <div id="bedtimeField" class="mt-4 hidden grid gap-3 sm:grid-cols-2">
+          <label class="block text-sm">
+            <span class="mb-1 block text-slate-600 dark:text-slate-300">开始时间</span>
+            <input name="bedtimeStart" type="time" value="{{if .Policy.BedtimeStart}}{{.Policy.BedtimeStart}}{{else}}21:30{{end}}"
+              class="h-11 w-full rounded-xl border border-slate-200 px-3 dark:border-slate-700 dark:bg-slate-950">
+          </label>
+          <label class="block text-sm">
+            <span class="mb-1 block text-slate-600 dark:text-slate-300">结束时间</span>
+            <input name="bedtimeEnd" type="time" value="{{if .Policy.BedtimeEnd}}{{.Policy.BedtimeEnd}}{{else}}07:00{{end}}"
+              class="h-11 w-full rounded-xl border border-slate-200 px-3 dark:border-slate-700 dark:bg-slate-950">
+          </label>
+        </div>
       </div>
 
       <div class="mt-4 space-y-3">
         <label class="flex items-center gap-3 text-sm">
           <input type="checkbox" name="requirePassword" {{if .Policy.RequirePassword}}checked{{end}} class="size-4 rounded border-slate-300">
           <span>打开受管应用需要密码</span>
-        </label>
-        <label class="flex items-center gap-3 text-sm">
-          <input type="checkbox" name="quizEnabled" {{if .Policy.QuizEnabled}}checked{{end}} class="size-4 rounded border-slate-300">
-          <span>时间用完后可答题继续</span>
         </label>
         <label class="flex items-start gap-3 text-sm">
           <input type="checkbox" name="guardSystem" {{if .Policy.GuardSystem}}checked{{end}} class="mt-0.5 size-4 rounded border-slate-300">
@@ -399,6 +423,15 @@
       b.classList.toggle('text-slate-600', !on);
     });
   }
+
+  // 答题奖励 / 宵禁：开关打开才显示对应设置项
+  Array.prototype.forEach.call(document.querySelectorAll('[data-toggle]'), function (cb) {
+    var target = document.getElementById(cb.getAttribute('data-toggle'));
+    if (!target) return;
+    var sync = function () { target.classList.toggle('hidden', !cb.checked); };
+    cb.addEventListener('change', sync);
+    sync();
+  });
 
   bar.addEventListener('click', function (e) {
     var btn = e.target.closest('[data-tab]');

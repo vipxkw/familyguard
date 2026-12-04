@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -82,23 +83,44 @@ fun AppListScreen(
                 )
                 is AppListUiState.Empty -> EmptyState(stringResource(R.string.parent_apps_empty))
                 is AppListUiState.Content -> Column(Modifier.fillMaxSize()) {
-                    val systemCount = current.apps.count { it.system }
-                    Text(
-                        text = stringResource(
-                            R.string.parent_apps_count,
-                            current.apps.size,
-                            systemCount,
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    )
+                    // 和 Web 一致：系统应用和非系统应用分开看，默认只看非系统应用
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        FilterChip(
+                            selected = !current.showSystem,
+                            onClick = { viewModel.setShowSystem(false) },
+                            label = {
+                                Text(stringResource(R.string.parent_apps_user_tab, current.userApps.size))
+                            },
+                        )
+                        FilterChip(
+                            selected = current.showSystem,
+                            onClick = { viewModel.setShowSystem(true) },
+                            label = {
+                                Text(stringResource(R.string.parent_apps_system_tab, current.systemApps.size))
+                            },
+                        )
+                    }
+                    if (current.visibleApps.isEmpty()) {
+                        EmptyState(
+                            if (current.showSystem) {
+                                stringResource(R.string.parent_apps_no_system)
+                            } else {
+                                stringResource(R.string.parent_apps_no_user)
+                            },
+                        )
+                        return@Column
+                    }
                     LazyColumn(
                         modifier = Modifier.weight(1f),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        items(current.apps, key = { it.pkg }) { app ->
+                        items(current.visibleApps, key = { it.pkg }) { app ->
                             Card(modifier = Modifier.fillMaxWidth()) {
                                 Row(
                                     modifier = Modifier

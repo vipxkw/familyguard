@@ -237,4 +237,26 @@
     <string name="child_release_confirm_desc">需要输入家长密码。解除后本机不再拦截任何应用，设备所有者 / 设备管理员身份会一并移除。</string>
     <string name="child_release_pin_label">家长密码</string>
     <string name="child_release_confirm_action">解除</string>
+    <!-- 家长端：应用分组与时间规则编辑 -->
+    <string name="parent_apps_user_tab">非系统应用 %1$d</string>
+    <string name="parent_apps_system_tab">系统应用 %1$d</string>
+    <string name="parent_apps_no_system">这台设备没有系统应用</string>
+    <string name="parent_apps_no_user">没有非系统应用</string>
+    <string name="parent_policy_title">时间规则</string>
+    <string name="parent_policy_other">其他限制</string>
+    <string name="parent_policy_edit">编辑时间规则</string>
+    <string name="parent_policy_daily_desc">每天可用总时长，0 表示不限制。</string>
+    <string name="parent_quiz_desc">时长用完后答对题目可以继续使用。</string>
+    <string name="parent_quiz_minutes_label">每次答对奖励（分钟）</string>
+    <string name="parent_bedtime_desc">到点后除白名单外全部锁屏，次日自动解除。</string>
+    <string name="parent_bedtime_start_label">开始（HH:mm）</string>
+    <string name="parent_bedtime_end_label">结束（HH:mm）</string>
+    <string name="parent_bedtime_off">未开启</string>
+    <string name="parent_require_password">打开受管应用需要密码</string>
+    <string name="parent_guard_system">同时管控系统设置 / 安装器</string>
+    <string name="parent_guard_system_desc">防止孩子在受限时段关闭无障碍或安装新应用。</string>
+    <string name="parent_policy_invalid_daily">每日时长需为 0-1440 分钟</string>
+    <string name="parent_policy_invalid_quiz">奖励时长需为 1-120 分钟</string>
+    <string name="parent_policy_invalid_bedtime">时间格式应为 HH:mm，例如 21:30</string>
+    <string name="parent_policy_invalid_bedtime_same">开始与结束时间不能相同</string>
 </resources>

@@ -46,6 +46,8 @@ func TestRenderDeviceTplTabsAndPaging(t *testing.T) {
 		`data-panel="logs"`, "第 2 / 5 页 · 共 43 个 · 每页 10 个",
 		"/devices/dev1?tab=apps&amp;appPage=3", "/devices/dev1?tab=apps&amp;appPage=1",
 		"第 1 / 3 页 · 每页 20 条", "com.tencent.mm",
+		`name="quizEnabled"`, `data-toggle="quizField"`, `id="quizField"`,
+		`name="bedtimeEnabled"`, `data-toggle="bedtimeField"`, `id="bedtimeField"`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("输出里缺少 %q", want)

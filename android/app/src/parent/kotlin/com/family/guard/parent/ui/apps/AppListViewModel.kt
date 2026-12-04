@@ -28,7 +28,13 @@ sealed interface AppListUiState {
     data class Content(
         val apps: List<AppRow>,
         val saving: Boolean = false,
-    ) : AppListUiState
+        /** false = 非系统应用（默认），true = 系统应用。与 Web 控制台的默认行为保持一致。 */
+        val showSystem: Boolean = false,
+    ) : AppListUiState {
+        val userApps: List<AppRow> get() = apps.filterNot { it.system }
+        val systemApps: List<AppRow> get() = apps.filter { it.system }
+        val visibleApps: List<AppRow> get() = if (showSystem) systemApps else userApps
+    }
 
     data object Empty : AppListUiState
     data class Error(val message: String) : AppListUiState
@@ -83,6 +89,11 @@ class AppListViewModel(
                 }
                 .onFailure { _state.value = AppListUiState.Error(it.message.orEmpty()) }
         }
+    }
+
+    fun setShowSystem(value: Boolean) {
+        val current = _state.value as? AppListUiState.Content ?: return
+        _state.value = current.copy(showSystem = value)
     }
 
     fun toggleLocked(pkg: String, locked: Boolean) {

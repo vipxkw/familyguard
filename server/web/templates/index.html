@@ -7,13 +7,13 @@
       <h1 class="text-2xl font-semibold">设备</h1>
       <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">共 {{len .Devices}} 台设备{{if .InstalledAt}} · 安装于 {{datetime .InstalledAt}}{{end}}</p>
     </div>
-    <div class="flex items-center gap-2">
-      <div class="rounded-2xl border border-indigo-200 bg-indigo-50 px-4 py-3 dark:border-indigo-900 dark:bg-indigo-950/40">
+    <div class="flex items-stretch overflow-hidden rounded-2xl border border-indigo-200 bg-indigo-50 dark:border-indigo-900 dark:bg-indigo-950/40">
+      <div class="px-4 py-3">
         <p class="text-xs text-indigo-600 dark:text-indigo-300">配对码（在被控端输入）</p>
         <p class="mt-1 font-mono text-xl tracking-[0.3em] text-indigo-700 dark:text-indigo-200">{{.PairCode}}</p>
       </div>
       <button type="button" id="qr-open"
-              class="group flex h-[62px] flex-col items-center justify-center gap-1 rounded-2xl border border-slate-200 bg-white px-3 text-slate-600 transition hover:border-indigo-300 hover:text-indigo-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-indigo-800"
+              class="flex w-16 shrink-0 flex-col items-center justify-center gap-1 border-l border-indigo-200 text-indigo-600 transition hover:bg-indigo-100 dark:border-indigo-900 dark:text-indigo-300 dark:hover:bg-indigo-900/40"
               title="显示二维码，供被控端扫码配对">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="size-5">
           <rect x="3" y="3" width="7" height="7" rx="1.5" />
@@ -21,7 +21,7 @@
           <rect x="3" y="14" width="7" height="7" rx="1.5" />
           <path d="M14 14h3v3h-3zM20 14v.01M14 20v.01M20 20v.01M17.5 17.5v.01" stroke-linecap="round" />
         </svg>
-        <span class="text-[11px]">二维码</span>
+        <span class="text-[10px] leading-none">扫码</span>
       </button>
     </div>
   </div>

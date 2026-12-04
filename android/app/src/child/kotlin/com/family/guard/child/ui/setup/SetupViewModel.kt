@@ -60,6 +60,10 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
                 val saved = runCatching { ServiceLocator.policyStore.guardMode() }.getOrNull().orEmpty()
                 val selected = runCatching { GuardMode.valueOf(saved) }.getOrNull()
                 GuardRuntime.setSelectedMode(selected)
+                // 之前授权过 root 就直接恢复状态，不再触发 su 弹窗
+                if (runCatching { ServiceLocator.policyStore.rootGranted() }.getOrDefault(false)) {
+                    RootShell.setCached(true)
+                }
                 GuardEnforcer.refreshActivation(context)
                 PermissionState(
                     usageAccess = PermissionChecker.hasUsageAccess(context),
@@ -69,7 +73,7 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
                     battery = PermissionChecker.isBatteryUnrestricted(context),
                     notification = PermissionChecker.hasNotificationPermission(context),
                     deviceOwner = PermissionChecker.isDeviceOwner(context),
-                    root = withContext(Dispatchers.IO) { RootShell.isAvailable() },
+                    root = RootShell.cachedAvailable(),
                     modeLabel = GuardRuntime.mode.value.name,
                     selectedMode = selected,
                 )
@@ -101,7 +105,9 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun requestRoot() {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { runCatching { RootShell.isAvailable() } }
+            val ok = withContext(Dispatchers.IO) { runCatching { RootShell.probe() }.getOrDefault(false) }
+            runCatching { ServiceLocator.policyStore.saveRootGranted(ok) }
+            if (ok) runCatching { GuardEnforcer.refreshEngine() }
             refresh()
         }
     }

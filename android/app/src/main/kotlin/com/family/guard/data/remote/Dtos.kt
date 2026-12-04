@@ -1,0 +1,149 @@
+package com.family.guard.data.remote
+
+import com.family.guard.domain.model.Policy
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class LoginRequest(val username: String, val password: String)
+
+@Serializable
+data class LoginResponse(val token: String, val name: String)
+
+@Serializable
+data class PairRequest(
+    val code: String,
+    val name: String,
+    val model: String,
+    val sdk: Int,
+    val battery: Int,
+    val childName: String = "",
+    val age: Int = 0,
+    val grade: Int = 0,
+    val installedAt: Long = 0L,
+)
+
+@Serializable
+data class PairResponse(
+    val deviceId: String,
+    val deviceToken: String,
+    val deviceName: String,
+)
+
+@Serializable
+data class PairCodeResponse(val code: String)
+
+@Serializable
+data class DeviceDto(
+    val id: String,
+    val name: String,
+    val model: String = "",
+    val sdk: Int = 0,
+    val lastSeen: Long = 0L,
+    val battery: Int = 0,
+    val online: Boolean = false,
+    val childName: String = "",
+    val age: Int = 0,
+    val grade: Int = 0,
+    val onboarded: Boolean = false,
+)
+
+@Serializable
+data class DevicesResponse(val devices: List<DeviceDto> = emptyList())
+
+@Serializable
+data class DeviceDetailResponse(
+    val device: DeviceDto,
+    val policy: Policy = Policy(),
+)
+
+@Serializable
+data class CommandDto(
+    val id: Long = 0,
+    val type: String = "",
+    val payload: String = "",
+    val createdAt: Long = 0,
+)
+
+@Serializable
+data class PolicyEnvelope(
+    val policy: Policy = Policy(),
+    val commands: List<CommandDto> = emptyList(),
+    val serverNow: Long = 0,
+    val deviceName: String = "",
+)
+
+@Serializable
+data class CommandsResponse(val commands: List<CommandDto> = emptyList())
+
+@Serializable
+data class CommandRequest(val type: String, val payload: String = "")
+
+@Serializable
+data class OkResponse(val ok: Boolean = true)
+
+@Serializable
+data class UsageItemDto(
+    @SerialName("package") val pkg: String,
+    val label: String = "",
+    val minutes: Int = 0,
+)
+
+@Serializable
+data class UsageReportDto(
+    val date: String,
+    val battery: Int,
+    val items: List<UsageItemDto> = emptyList(),
+)
+
+@Serializable
+data class UsageResponse(
+    val date: String = "",
+    val items: List<UsageItemDto> = emptyList(),
+)
+
+@Serializable
+data class EventRequest(
+    val type: String,
+    @SerialName("package") val pkg: String = "",
+    val message: String = "",
+)
+
+@Serializable
+data class ProfileRequest(
+    val childName: String,
+    val age: Int,
+    val grade: Int,
+    val installedAt: Long = 0L,
+)
+
+@Serializable
+data class InstalledAppDto(
+    @SerialName("package") val pkg: String,
+    val label: String = "",
+    val system: Boolean = false,
+    val version: String = "",
+    val installedAt: Long = 0L,
+    val reportedAt: Long = 0L,
+)
+
+@Serializable
+data class AppsRequest(val apps: List<InstalledAppDto> = emptyList())
+
+@Serializable
+data class AppsResponse(
+    val apps: List<InstalledAppDto> = emptyList(),
+    val grade: Int = 0,
+)
+
+@Serializable
+data class AppVersionResponse(
+    val hasUpdate: Boolean = false,
+    val channel: String = "",
+    val versionCode: Int = 0,
+    val versionName: String = "",
+    val url: String = "",
+    val size: Long = 0,
+    val changelog: String = "",
+    val force: Boolean = false,
+)

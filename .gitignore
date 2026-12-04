@@ -28,6 +28,7 @@ server/config.json.lock
 .workbuddy/
 
 # 容器数据卷（config/db/uploads）
+# 容器数据卷（config/db/uploads）——只忽略仓库根目录下的 data，
+# 不能写成 `data/`，否则会把 app 的 com/.../guard/data 包一起忽略掉
 /data/
-data/
 Thumbs.db

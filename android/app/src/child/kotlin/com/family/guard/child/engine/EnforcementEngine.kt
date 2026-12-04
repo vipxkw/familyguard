@@ -122,7 +122,7 @@ object EngineFactory {
     fun create(context: Context): EnforcementEngine {
         val owner = DeviceOwnerEngine(context)
         if (owner.isDeviceOwner()) return owner
-        if (RootShell.isAvailable()) return RootEngine()
+        if (RootShell.cachedAvailable()) return RootEngine()
         return NoRootEngine()
     }
 }

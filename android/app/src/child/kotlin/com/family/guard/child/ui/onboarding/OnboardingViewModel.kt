@@ -70,9 +70,11 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 runCatching { store.guardMode() }.getOrNull()
                     ?.let { raw -> runCatching { GuardMode.valueOf(raw) }.getOrNull() }
                     ?.let { GuardRuntime.setSelectedMode(it) }
-                rootAvailable = withContext(Dispatchers.IO) {
-                    runCatching { com.family.guard.child.engine.RootShell.isAvailable() }.getOrDefault(false)
+                // 之前授权过 root 就直接沿用，绝不在启动时再弹 su
+                if (runCatching { store.rootGranted() }.getOrDefault(false)) {
+                    com.family.guard.child.engine.RootShell.setCached(true)
                 }
+                rootAvailable = com.family.guard.child.engine.RootShell.cachedAvailable()
                 refresh(profile, server, deviceName, repository.deviceToken() != null)
             }.onFailure { _state.value = OnboardingUiState.Error(it.message.orEmpty()) }
         }
@@ -136,9 +138,12 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
      */
     fun requestRoot() {
         viewModelScope.launch {
-            rootAvailable = withContext(Dispatchers.IO) {
-                runCatching { com.family.guard.child.engine.RootShell.isAvailable() }.getOrDefault(false)
+            val ok = withContext(Dispatchers.IO) {
+                runCatching { com.family.guard.child.engine.RootShell.probe() }.getOrDefault(false)
             }
+            runCatching { store.saveRootGranted(ok) }
+            if (ok) runCatching { GuardEnforcer.refreshEngine() }
+            rootAvailable = com.family.guard.child.engine.RootShell.cachedAvailable()
             refreshPermissions()
         }
     }

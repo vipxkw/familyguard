@@ -95,7 +95,7 @@ object GuardEnforcer {
         val mode = GuardRuntime.selectedMode.value ?: current.mode
         return when (mode) {
             GuardMode.DEVICE_OWNER -> PermissionChecker.isDeviceOwner(context)
-            GuardMode.ROOT -> RootShell.isAvailable()
+            GuardMode.ROOT -> RootShell.cachedAvailable()
             GuardMode.ACCESSIBILITY -> PermissionChecker.isAccessibilityEnabled(context)
         }
     }

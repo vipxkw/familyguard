@@ -1,0 +1,150 @@
+package com.family.guard.data.local
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.family.guard.domain.model.AppRule
+import com.family.guard.domain.model.ChildProfile
+import com.family.guard.domain.model.Policy
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.Json
+
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "guard_prefs")
+
+/**
+ * 本地策略与凭据存储。策略以 JSON 缓存，断网时被控端完全依赖这份缓存执行管控。
+ */
+class PolicyStore(context: Context) {
+
+    private val appContext = context.applicationContext
+
+    val serverUrlFlow: Flow<String> = appContext.dataStore.data.map { it[KEY_SERVER] ?: DEFAULT_SERVER }
+    val policyFlow: Flow<Policy> = appContext.dataStore.data.map { decodePolicy(it[KEY_POLICY]) }
+    val deviceTokenFlow: Flow<String?> = appContext.dataStore.data.map { it[KEY_DEVICE_TOKEN] }
+    val pairedFlow: Flow<Boolean> = appContext.dataStore.data.map { !it[KEY_DEVICE_TOKEN].isNullOrBlank() }
+    val lastSyncFlow: Flow<Long> = appContext.dataStore.data.map { it[KEY_LAST_SYNC] ?: 0L }
+    val parentNameFlow: Flow<String> = appContext.dataStore.data.map { it[KEY_PARENT_NAME] ?: "" }
+    val deviceNameFlow: Flow<String> = appContext.dataStore.data.map { it[KEY_DEVICE_NAME] ?: "" }
+    val profileFlow: Flow<ChildProfile> = appContext.dataStore.data.map { prefs ->
+        ChildProfile(
+            name = prefs[KEY_CHILD_NAME] ?: "",
+            age = prefs[KEY_CHILD_AGE] ?: 0,
+            grade = prefs[KEY_CHILD_GRADE] ?: 0,
+            onboarded = prefs[KEY_ONBOARDED] ?: false,
+        )
+    }
+
+    suspend fun profile(): ChildProfile = profileFlow.first()
+
+    /** 家长在引导里选的管控模式（ACCESSIBILITY / DEVICE_OWNER / ROOT），空串表示未选。 */
+    suspend fun guardMode(): String = appContext.dataStore.data.first()[KEY_CHILD_MODE].orEmpty()
+
+    suspend fun saveGuardMode(mode: String) {
+        appContext.dataStore.edit { it[KEY_CHILD_MODE] = mode }
+    }
+
+    /** 用户是否给过 root 授权：记住它，重启后不必再弹一次 su 授权框。 */
+    suspend fun rootGranted(): Boolean = appContext.dataStore.data.first()[KEY_ROOT_GRANTED] ?: false
+
+    suspend fun saveRootGranted(granted: Boolean) {
+        appContext.dataStore.edit { it[KEY_ROOT_GRANTED] = granted }
+    }
+
+    suspend fun saveProfile(profile: ChildProfile) {
+        appContext.dataStore.edit {
+            it[KEY_CHILD_NAME] = profile.name
+            it[KEY_CHILD_AGE] = profile.age
+            it[KEY_CHILD_GRADE] = profile.grade
+            it[KEY_ONBOARDED] = profile.onboarded
+        }
+    }
+
+    suspend fun serverUrl(): String = serverUrlFlow.first()
+
+    suspend fun policy(): Policy = decodePolicy(appContext.dataStore.data.first()[KEY_POLICY])
+
+    suspend fun deviceToken(): String? = deviceTokenFlow.first()
+
+    suspend fun parentToken(): String? = appContext.dataStore.data.first()[KEY_PARENT_TOKEN]
+
+    suspend fun parentName(): String = parentNameFlow.first()
+
+    suspend fun deviceName(): String = deviceNameFlow.first()
+
+    suspend fun saveParent(serverUrl: String, token: String, name: String) {
+        appContext.dataStore.edit {
+            it[KEY_SERVER] = serverUrl
+            it[KEY_PARENT_TOKEN] = token
+            it[KEY_PARENT_NAME] = name
+        }
+    }
+
+    suspend fun savePair(serverUrl: String, deviceId: String, token: String, name: String) {
+        appContext.dataStore.edit {
+            it[KEY_SERVER] = serverUrl
+            it[KEY_DEVICE_ID] = deviceId
+            it[KEY_DEVICE_TOKEN] = token
+            it[KEY_DEVICE_NAME] = name
+            it[KEY_LAST_SYNC] = System.currentTimeMillis()
+        }
+    }
+
+    suspend fun savePolicy(policy: Policy) {
+        appContext.dataStore.edit {
+            it[KEY_POLICY] = json.encodeToString(Policy.serializer(), policy)
+            it[KEY_LAST_SYNC] = System.currentTimeMillis()
+        }
+    }
+
+    suspend fun markSynced() {
+        appContext.dataStore.edit { it[KEY_LAST_SYNC] = System.currentTimeMillis() }
+    }
+
+    suspend fun passUntil(pkg: String): Long =
+        appContext.dataStore.data.first()[stringPreferencesKey("pass_$pkg")]?.toLongOrNull() ?: 0L
+
+    suspend fun grantPass(pkg: String, minutes: Int) {
+        appContext.dataStore.edit {
+            it[stringPreferencesKey("pass_$pkg")] = (System.currentTimeMillis() + minutes * 60_000L).toString()
+        }
+    }
+
+    suspend fun setOnline(online: Boolean) {
+        appContext.dataStore.edit { it[KEY_ONLINE] = online }
+    }
+
+    suspend fun isOnline(): Boolean = appContext.dataStore.data.first()[KEY_ONLINE] ?: false
+
+    private fun decodePolicy(raw: String?): Policy {
+        if (raw.isNullOrBlank()) return Policy()
+        return runCatching { json.decodeFromString(Policy.serializer(), raw) }.getOrDefault(Policy())
+    }
+
+    companion object {
+        const val DEFAULT_SERVER = "http://10.0.2.2:8080"
+        private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        private val KEY_SERVER = stringPreferencesKey("server_url")
+        private val KEY_DEVICE_TOKEN = stringPreferencesKey("device_token")
+        private val KEY_DEVICE_ID = stringPreferencesKey("device_id")
+        private val KEY_DEVICE_NAME = stringPreferencesKey("device_name")
+        private val KEY_PARENT_TOKEN = stringPreferencesKey("parent_token")
+        private val KEY_PARENT_NAME = stringPreferencesKey("parent_name")
+        private val KEY_POLICY = stringPreferencesKey("policy_json")
+        private val KEY_LAST_SYNC = longPreferencesKey("last_sync")
+        private val KEY_ONLINE = booleanPreferencesKey("online")
+        private val KEY_CHILD_NAME = stringPreferencesKey("child_name")
+        private val KEY_CHILD_AGE = intPreferencesKey("child_age")
+        private val KEY_CHILD_GRADE = intPreferencesKey("child_grade")
+        private val KEY_ONBOARDED = booleanPreferencesKey("onboarded")
+        private val KEY_CHILD_MODE = stringPreferencesKey("child_mode")
+        private val KEY_ROOT_GRANTED = booleanPreferencesKey("root_granted")
+    }
+}

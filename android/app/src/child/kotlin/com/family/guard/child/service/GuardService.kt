@@ -18,6 +18,7 @@ import com.family.guard.R
 import com.family.guard.child.engine.GuardEnforcer
 import com.family.guard.child.engine.GuardRuntime
 import com.family.guard.child.engine.PermissionChecker
+import com.family.guard.child.engine.RootShell
 import com.family.guard.child.engine.UsageTracker
 import com.family.guard.data.remote.CommandDto
 import com.family.guard.data.remote.UsageItemDto
@@ -129,6 +130,16 @@ class GuardService : Service() {
         runCatching {
             val raw = ServiceLocator.policyStore.guardMode()
             GuardRuntime.setSelectedMode(runCatching { GuardMode.valueOf(raw) }.getOrNull())
+        }
+        runCatching {
+            // 授权状态从偏好里恢复，避免每次启动都去弹 su 授权框
+            if (ServiceLocator.policyStore.rootGranted()) RootShell.setCached(true)
+            if (GuardRuntime.selectedMode.value == GuardMode.ROOT &&
+                RootShell.cachedAvailable() &&
+                GuardEnforcer.currentEngine()?.mode != GuardMode.ROOT
+            ) {
+                GuardEnforcer.refreshEngine()
+            }
         }
         GuardEnforcer.refreshActivation(this)
     }

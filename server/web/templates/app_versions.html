@@ -1,9 +1,9 @@
 {{template "head" .}}
 {{template "nav" .}}
 
-<main class="mx-auto w-full max-w-5xl px-4 py-6 lg:px-8">
+<div class="pg">
   <div class="mb-4">
-    <h1 class="text-[32px] font-bold leading-tight tracking-tight">App 版本与升级</h1>
+    <h1 class="page-title">App 版本与升级</h1>
     <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
       可以直接上传 APK，也可以填写外部下载地址。家长端 / 孩子端启动时会自动检查；勾选「强制升级」则旧版本必须更新后才能继续使用。
     </p>
@@ -20,7 +20,7 @@
       <form id="publishForm" method="post" action="/app-versions/publish" enctype="multipart/form-data" class="mt-4 space-y-4">
         <label class="block text-sm">
           <span class="mb-1 block text-slate-600 dark:text-slate-300">端</span>
-          <select name="channel" class="h-10 w-full rounded-xl border border-slate-200 px-2 text-sm dark:border-slate-700 dark:bg-slate-950">
+          <select name="channel" class="input">
             <option value="child">孩子端（child）</option>
             <option value="parent">家长端（parent）</option>
           </select>
@@ -58,7 +58,7 @@
         <div id="linkBox" class="hidden">
           <label class="block text-sm">
             <span class="mb-1 block text-slate-600 dark:text-slate-300">APK 下载地址</span>
-            <input id="downloadUrl" name="downloadUrl" type="url" inputmode="url" placeholder="https://example.com/guard-parent-1.1.0.apk" class="h-10 w-full rounded-xl border border-slate-200 px-3 text-sm dark:border-slate-700 dark:bg-slate-950">
+            <input id="downloadUrl" name="downloadUrl" type="url" inputmode="url" placeholder="https://example.com/guard-parent-1.1.0.apk" class="input">
             <span class="mt-1 block text-[11px] leading-relaxed text-slate-400">客户端会直接下载这个地址，需能公网或局域网访问，建议以 .apk 结尾。</span>
           </label>
         </div>
@@ -66,11 +66,11 @@
         <div class="grid grid-cols-2 gap-2">
           <label class="block text-sm">
             <span class="mb-1 block text-slate-600 dark:text-slate-300">versionCode</span>
-            <input name="versionCode" type="number" min="1" required placeholder="2" class="h-10 w-full rounded-xl border border-slate-200 px-2 text-sm dark:border-slate-700 dark:bg-slate-950">
+            <input name="versionCode" type="number" min="1" required placeholder="2" class="input">
           </label>
           <label class="block text-sm">
             <span class="mb-1 block text-slate-600 dark:text-slate-300">版本名</span>
-            <input name="versionName" required placeholder="1.1.0" class="h-10 w-full rounded-xl border border-slate-200 px-2 text-sm dark:border-slate-700 dark:bg-slate-950">
+            <input name="versionName" required placeholder="1.1.0" class="input">
           </label>
         </div>
 
@@ -84,7 +84,7 @@
           <span>强制升级（不更新不能继续使用）</span>
         </label>
 
-        <button id="submitBtn" type="submit" class="h-11 w-full rounded-xl bg-brand-600 text-sm font-medium text-white transition hover:bg-brand-500 disabled:cursor-not-allowed disabled:opacity-60">发布</button>
+        <button id="submitBtn" type="submit" class="btn btn-primary btn-block">发布</button>
       </form>
     </section>
 
@@ -118,7 +118,7 @@
       <p class="mt-4 text-[11px] text-slate-400">检查更新接口：<code>GET /api/app/latest?channel=child</code></p>
     </section>
   </div>
-</main>
+</div>
 
 <script>
 (function () {

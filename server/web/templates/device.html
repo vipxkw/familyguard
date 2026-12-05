@@ -1,30 +1,30 @@
 {{template "head" .}}
 {{template "nav" .}}
 
-<main class="mx-auto w-full max-w-5xl px-4 py-6 lg:px-8">
-  <a href="/console" class="text-sm text-slate-500 hover:text-brand-600 dark:text-slate-400">← 返回设备列表</a>
+<div class="pg">
+  <a href="/console" class="text-[13px] font-medium text-[var(--ink-2)] hover:text-[var(--brand-strong)]">← 设备列表</a>
 
-  <div class="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-    <div>
-      <h1 class="text-2xl font-bold tracking-tight">{{.Device.Name}}</h1>
-      <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+  <div class="mt-2 flex flex-wrap items-center justify-between gap-4">
+    <div class="min-w-0">
+      <h1 class="page-title truncate">{{.Device.Name}}</h1>
+      <p class="page-desc">
         {{.Device.Model}} · Android {{.Device.SDK}} · 电量 {{.Device.Battery}}% · 最近在线 {{datetime .Device.LastSeen}}
       </p>
     </div>
     <div class="flex items-center gap-2">
       <form method="post" action="/devices/{{.Device.ID}}/command">
         <input type="hidden" name="type" value="lock">
-        <button class="rounded-xl bg-rose-600 px-4 py-2 text-sm text-white hover:bg-rose-500">立即锁屏</button>
+        <button class="btn btn-secondary">立即锁屏</button>
       </form>
       <form method="post" action="/devices/{{.Device.ID}}/command">
         <input type="hidden" name="type" value="sync">
-        <button class="rounded-xl bg-slate-900 px-4 py-2 text-sm text-white hover:bg-slate-700 dark:bg-slate-700">下发同步</button>
+        <button class="btn btn-primary">下发同步</button>
       </form>
     </div>
   </div>
 
   <div class="mt-4 grid gap-4 lg:grid-cols-2">
-    <section class="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+    <section class="card card-pad">
       <h2 class="text-base font-semibold">孩子信息</h2>
       <p class="mt-2 text-sm">
         {{if .Device.ChildName}}{{.Device.ChildName}}{{else}}未填写昵称{{end}}
@@ -39,7 +39,7 @@
         孩子端 APK 安装于：{{if .Device.AppInstalledAt}}{{datetime .Device.AppInstalledAt}}{{else}}未上报（旧版本）{{end}}
       </p>
     </section>
-    <section class="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+    <section class="card card-pad">
       <div class="flex items-center justify-between">
         <h2 class="text-base font-semibold">题库</h2>
         <a href="/questions?grade={{.Device.Grade}}" class="text-xs text-brand-600 hover:underline dark:text-brand-400">管理题库 →</a>
@@ -50,22 +50,22 @@
   </div>
 
   <!-- 标签栏 -->
-  <div id="deviceTabs" class="mt-5 flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1 text-sm dark:bg-slate-800">
-    <button type="button" data-tab="apps" class="rounded-lg px-3 py-1.5 {{if eq .Tab "apps"}}bg-white text-slate-900 shadow-sm{{else}}text-slate-600{{end}} dark:text-slate-300">已安装应用</button>
-    <button type="button" data-tab="rules" class="rounded-lg px-3 py-1.5 {{if eq .Tab "rules"}}bg-white text-slate-900 shadow-sm{{else}}text-slate-600{{end}} dark:text-slate-300">时间规则</button>
-    <button type="button" data-tab="apprules" class="rounded-lg px-3 py-1.5 {{if eq .Tab "apprules"}}bg-white text-slate-900 shadow-sm{{else}}text-slate-600{{end}} dark:text-slate-300">应用规则</button>
-    <button type="button" data-tab="schedules" class="rounded-lg px-3 py-1.5 {{if eq .Tab "schedules"}}bg-white text-slate-900 shadow-sm{{else}}text-slate-600{{end}} dark:text-slate-300">时段白名单</button>
-    <button type="button" data-tab="usage" class="rounded-lg px-3 py-1.5 {{if eq .Tab "usage"}}bg-white text-slate-900 shadow-sm{{else}}text-slate-600{{end}} dark:text-slate-300">用量</button>
-    <button type="button" data-tab="logs" class="rounded-lg px-3 py-1.5 {{if eq .Tab "logs"}}bg-white text-slate-900 shadow-sm{{else}}text-slate-600{{end}} dark:text-slate-300">日志</button>
+  <div id="deviceTabs" class="seg-group mt-6 flex-wrap">
+    <button type="button" data-tab="apps" class="seg {{if eq .Tab "apps"}}seg-active{{end}}">已安装应用</button>
+    <button type="button" data-tab="rules" class="seg {{if eq .Tab "rules"}}seg-active{{end}}">时间规则</button>
+    <button type="button" data-tab="apprules" class="seg {{if eq .Tab "apprules"}}seg-active{{end}}">应用规则</button>
+    <button type="button" data-tab="schedules" class="seg {{if eq .Tab "schedules"}}seg-active{{end}}">时段白名单</button>
+    <button type="button" data-tab="usage" class="seg {{if eq .Tab "usage"}}seg-active{{end}}">用量</button>
+    <button type="button" data-tab="logs" class="seg {{if eq .Tab "logs"}}seg-active{{end}}">日志</button>
   </div>
 
   <!-- 已安装应用 -->
   <section data-panel="apps" class="mt-4 rounded-2xl border border-slate-200 bg-white p-5 {{if ne .Tab "apps"}}hidden{{end}} dark:border-slate-800 dark:bg-slate-900">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <h2 class="text-base font-semibold">已安装应用</h2>
-      <div class="flex gap-1 rounded-lg bg-slate-100 p-1 text-xs dark:bg-slate-800">
-        <a href="/devices/{{.Device.ID}}?tab=apps&appType=user" class="rounded-md px-2 py-1 {{if eq .AppType "user"}}bg-white text-slate-900 shadow-sm{{else}}text-slate-600{{end}} dark:text-slate-300">非系统应用 {{.UserAppCount}}</a>
-        <a href="/devices/{{.Device.ID}}?tab=apps&appType=system" class="rounded-md px-2 py-1 {{if eq .AppType "system"}}bg-white text-slate-900 shadow-sm{{else}}text-slate-600{{end}} dark:text-slate-300">系统应用 {{.SysAppCount}}</a>
+      <div class="seg-group text-[13px]">
+        <a href="/devices/{{.Device.ID}}?tab=apps&appType=user" class="seg {{if eq .AppType "user"}}seg-active{{end}}">非系统应用 {{.UserAppCount}}</a>
+        <a href="/devices/{{.Device.ID}}?tab=apps&appType=system" class="seg {{if eq .AppType "system"}}seg-active{{end}}">系统应用 {{.SysAppCount}}</a>
       </div>
     </div>
 
@@ -74,7 +74,7 @@
       {{if eq .AppType "system"}}没有系统应用记录{{else}}孩子端尚未上报应用清单，请确认设备已联网并完成配对{{end}}。
     </p>
     {{else}}
-    <div class="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
+    <div class="mt-3 divide-y divide-[var(--border)]">
       {{range .Apps}}
       <div class="flex flex-wrap items-center justify-between gap-2 py-2.5">
         <div class="min-w-0">
@@ -85,35 +85,35 @@
           {{with index $.AppStates .Package}}
           <span class="app-state {{if eq . "禁用"}}bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300{{else if eq . "封禁"}}bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300{{else}}bg-brand-100 text-brand-700 dark:bg-brand-950/60 dark:text-brand-300{{end}}">{{.}}</span>
           {{else}}
-          <span class="app-state bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">不限</span>
+          <span class="app-state badge-neutral">不限</span>
           {{end}}
           <form method="post" action="/devices/{{$.Device.ID}}/apps/rule">
             <input type="hidden" name="pkg" value="{{.Package}}">
             <input type="hidden" name="label" value="{{.Label}}">
             <input type="hidden" name="appType" value="{{$.AppType}}">
             <input type="hidden" name="appPage" value="{{$.AppPage}}">
-            <button name="action" value="lock" class="rounded-lg border border-slate-200 px-2 py-1 text-[11px] hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800">禁用</button>
+            <button name="action" value="lock" class="btn btn-ghost btn-sm">禁用</button>
           </form>
           <form method="post" action="/devices/{{$.Device.ID}}/apps/rule">
             <input type="hidden" name="pkg" value="{{.Package}}">
             <input type="hidden" name="label" value="{{.Label}}">
             <input type="hidden" name="appType" value="{{$.AppType}}">
             <input type="hidden" name="appPage" value="{{$.AppPage}}">
-            <button name="action" value="limit30" class="rounded-lg border border-slate-200 px-2 py-1 text-[11px] hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800">限 30 分</button>
+            <button name="action" value="limit30" class="btn btn-ghost btn-sm">限 30 分</button>
           </form>
           <form method="post" action="/devices/{{$.Device.ID}}/apps/rule">
             <input type="hidden" name="pkg" value="{{.Package}}">
             <input type="hidden" name="label" value="{{.Label}}">
             <input type="hidden" name="appType" value="{{$.AppType}}">
             <input type="hidden" name="appPage" value="{{$.AppPage}}">
-            <button name="action" value="block" class="rounded-lg border border-rose-200 px-2 py-1 text-[11px] text-rose-600 hover:bg-rose-50 dark:border-rose-900 dark:hover:bg-rose-950/40">封禁</button>
+            <button name="action" value="block" class="btn btn-danger btn-sm">封禁</button>
           </form>
           <form method="post" action="/devices/{{$.Device.ID}}/apps/rule">
             <input type="hidden" name="pkg" value="{{.Package}}">
             <input type="hidden" name="label" value="{{.Label}}">
             <input type="hidden" name="appType" value="{{$.AppType}}">
             <input type="hidden" name="appPage" value="{{$.AppPage}}">
-            <button name="action" value="clear" class="rounded-lg border border-slate-200 px-2 py-1 text-[11px] text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800">恢复不限</button>
+            <button name="action" value="clear" class="btn btn-ghost btn-sm">恢复不限</button>
           </form>
         </div>
       </div>
@@ -155,7 +155,7 @@
         <label class="block text-sm">
           <span class="mb-1 block text-slate-600 dark:text-slate-300">每日可用时长（分钟）</span>
           <input name="dailyLimit" type="number" min="0" max="1440" value="{{.Policy.DailyLimitMinutes}}"
-            class="h-11 w-full rounded-xl border border-slate-200 px-3 dark:border-slate-700 dark:bg-slate-950">
+            class="input">
         </label>
       </div>
 
@@ -173,7 +173,7 @@
           <label class="block text-sm">
             <span class="mb-1 block text-slate-600 dark:text-slate-300">每次答对奖励（分钟）</span>
             <input name="quizPassMinutes" type="number" min="1" max="120" value="{{.Policy.QuizPassMinutes}}"
-              class="h-11 w-full rounded-xl border border-slate-200 px-3 dark:border-slate-700 dark:bg-slate-950">
+              class="input">
           </label>
         </div>
       </div>
@@ -192,12 +192,12 @@
           <label class="block text-sm">
             <span class="mb-1 block text-slate-600 dark:text-slate-300">开始时间</span>
             <input name="bedtimeStart" type="time" value="{{if .Policy.BedtimeStart}}{{.Policy.BedtimeStart}}{{else}}21:30{{end}}"
-              class="h-11 w-full rounded-xl border border-slate-200 px-3 dark:border-slate-700 dark:bg-slate-950">
+              class="input">
           </label>
           <label class="block text-sm">
             <span class="mb-1 block text-slate-600 dark:text-slate-300">结束时间</span>
             <input name="bedtimeEnd" type="time" value="{{if .Policy.BedtimeEnd}}{{.Policy.BedtimeEnd}}{{else}}07:00{{end}}"
-              class="h-11 w-full rounded-xl border border-slate-200 px-3 dark:border-slate-700 dark:bg-slate-950">
+              class="input">
           </label>
         </div>
       </div>
@@ -216,7 +216,7 @@
         <label class="block text-sm">
           <span class="mb-1 block text-slate-600 dark:text-slate-300">管控密码（4-6 位数字）</span>
           <input name="newPin" inputmode="numeric" placeholder="{{if .PinSet}}已设置，留空则不修改{{else}}尚未设置，请输入{{end}}"
-            class="h-11 w-full rounded-xl border border-slate-200 px-3 dark:border-slate-700 dark:bg-slate-950">
+            class="input">
           <span class="mt-1 block text-xs text-slate-400">服务端只保存加盐哈希，孩子端本地校验，不存明文。</span>
         </label>
       </div>
@@ -239,9 +239,9 @@
       <div id="rules" class="mt-4 space-y-3">
         {{range .Policy.Rules}}
         <div class="grid grid-cols-12 gap-2">
-          <input name="rule_pkg" value="{{.Package}}" placeholder="com.example.app" class="col-span-5 h-10 rounded-xl border border-slate-200 px-3 text-xs dark:border-slate-700 dark:bg-slate-950">
-          <input name="rule_label" value="{{.Label}}" placeholder="名称" class="col-span-3 h-10 rounded-xl border border-slate-200 px-3 text-xs dark:border-slate-700 dark:bg-slate-950">
-          <input name="rule_minutes" type="number" min="0" value="{{.DailyLimitMinutes}}" class="col-span-2 h-10 rounded-xl border border-slate-200 px-2 text-xs dark:border-slate-700 dark:bg-slate-950">
+          <input name="rule_pkg" value="{{.Package}}" placeholder="com.example.app" class="input col-span-5" style="height:36px;font-size:13px">
+          <input name="rule_label" value="{{.Label}}" placeholder="名称" class="input col-span-3" style="height:36px;font-size:13px">
+          <input name="rule_minutes" type="number" min="0" value="{{.DailyLimitMinutes}}" class="input col-span-2" style="height:36px;font-size:13px">
           <label class="col-span-2 flex items-center gap-1 text-xs">
             <input type="checkbox" name="rule_locked" value="{{.Package}}" {{if .Locked}}checked{{end}} class="size-4 rounded border-slate-300">禁用
           </label>
@@ -251,9 +251,9 @@
 
       <template id="ruleRow">
         <div class="grid grid-cols-12 gap-2">
-          <input name="rule_pkg" placeholder="com.example.app" class="col-span-5 h-10 rounded-xl border border-slate-200 px-3 text-xs dark:border-slate-700 dark:bg-slate-950">
-          <input name="rule_label" placeholder="名称" class="col-span-3 h-10 rounded-xl border border-slate-200 px-3 text-xs dark:border-slate-700 dark:bg-slate-950">
-          <input name="rule_minutes" type="number" min="0" value="30" class="col-span-2 h-10 rounded-xl border border-slate-200 px-2 text-xs dark:border-slate-700 dark:bg-slate-950">
+          <input name="rule_pkg" placeholder="com.example.app" class="input col-span-5" style="height:36px;font-size:13px">
+          <input name="rule_label" placeholder="名称" class="input col-span-3" style="height:36px;font-size:13px">
+          <input name="rule_minutes" type="number" min="0" value="30" class="input col-span-2" style="height:36px;font-size:13px">
           <label class="col-span-2 flex items-center gap-1 text-xs">
             <input type="checkbox" name="rule_locked" class="size-4 rounded border-slate-300">禁用
           </label>
@@ -279,10 +279,10 @@
       <div id="schedules" class="mt-4 space-y-3">
         {{range .Policy.Schedules}}
         <div class="grid grid-cols-12 gap-2">
-          <input name="schedule_label" value="{{.Label}}" placeholder="名称" class="col-span-2 h-10 rounded-xl border border-slate-200 px-2 text-xs dark:border-slate-700 dark:bg-slate-950">
-          <input name="schedule_days" value="{{range $i, $d := .Days}}{{if $i}},{{end}}{{$d}}{{end}}" placeholder="1,2,3" class="col-span-2 h-10 rounded-xl border border-slate-200 px-2 text-xs dark:border-slate-700 dark:bg-slate-950">
-          <input type="time" name="schedule_start" value="{{.Start}}" class="col-span-2 h-10 rounded-xl border border-slate-200 px-2 text-xs dark:border-slate-700 dark:bg-slate-950">
-          <input type="time" name="schedule_end" value="{{.End}}" class="col-span-2 h-10 rounded-xl border border-slate-200 px-2 text-xs dark:border-slate-700 dark:bg-slate-950">
+          <input name="schedule_label" value="{{.Label}}" placeholder="名称" class="input col-span-2" style="height:36px;font-size:13px">
+          <input name="schedule_days" value="{{range $i, $d := .Days}}{{if $i}},{{end}}{{$d}}{{end}}" placeholder="1,2,3" class="input col-span-2" style="height:36px;font-size:13px">
+          <input type="time" name="schedule_start" value="{{.Start}}" class="input col-span-2" style="height:36px;font-size:13px">
+          <input type="time" name="schedule_end" value="{{.End}}" class="input col-span-2" style="height:36px;font-size:13px">
           <input name="schedule_allowed" value="{{range $i, $p := .AllowedPackages}}{{if $i}},{{end}}{{$p}}{{end}}" placeholder="允许的包名，逗号分隔" class="col-span-4 h-10 rounded-xl border border-slate-200 px-2 text-xs dark:border-slate-700 dark:bg-slate-950">
         </div>
         {{end}}
@@ -290,10 +290,10 @@
 
       <template id="scheduleRow">
         <div class="grid grid-cols-12 gap-2">
-          <input name="schedule_label" placeholder="名称，如 写作业" class="col-span-2 h-10 rounded-xl border border-slate-200 px-2 text-xs dark:border-slate-700 dark:bg-slate-950">
-          <input name="schedule_days" value="1,2,3,4,5" placeholder="1,2,3" class="col-span-2 h-10 rounded-xl border border-slate-200 px-2 text-xs dark:border-slate-700 dark:bg-slate-950">
-          <input type="time" name="schedule_start" value="19:00" class="col-span-2 h-10 rounded-xl border border-slate-200 px-2 text-xs dark:border-slate-700 dark:bg-slate-950">
-          <input type="time" name="schedule_end" value="20:30" class="col-span-2 h-10 rounded-xl border border-slate-200 px-2 text-xs dark:border-slate-700 dark:bg-slate-950">
+          <input name="schedule_label" placeholder="名称，如 写作业" class="input col-span-2" style="height:36px;font-size:13px">
+          <input name="schedule_days" value="1,2,3,4,5" placeholder="1,2,3" class="input col-span-2" style="height:36px;font-size:13px">
+          <input type="time" name="schedule_start" value="19:00" class="input col-span-2" style="height:36px;font-size:13px">
+          <input type="time" name="schedule_end" value="20:30" class="input col-span-2" style="height:36px;font-size:13px">
           <input name="schedule_allowed" placeholder="允许的包名，逗号分隔" class="col-span-4 h-10 rounded-xl border border-slate-200 px-2 text-xs dark:border-slate-700 dark:bg-slate-950">
         </div>
       </template>
@@ -317,7 +317,7 @@
 
   <!-- 用量 -->
   <div data-panel="usage" class="mt-4 grid gap-4 lg:grid-cols-2 {{if ne .Tab "usage"}}hidden{{end}}">
-    <section class="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+    <section class="card card-pad">
       <h2 class="text-base font-semibold">今日应用用量 · {{.Today}}</h2>
       {{if not .Usage}}
       <p class="mt-6 text-sm text-slate-500 dark:text-slate-400">今天还没有用量数据，设备联网后会自动上报。</p>
@@ -338,7 +338,7 @@
       {{end}}
     </section>
 
-    <section class="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+    <section class="card card-pad">
       <h2 class="text-base font-semibold">最近 7 天总时长</h2>
       {{if not .Totals}}
       <p class="mt-6 text-sm text-slate-500 dark:text-slate-400">暂无数据。</p>
@@ -364,7 +364,7 @@
     {{if not .Events}}
     <p class="mt-4 text-sm text-slate-500 dark:text-slate-400">暂无事件。</p>
     {{else}}
-    <ul class="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
+    <ul class="mt-3 divide-y divide-[var(--border)]">
       {{range .Events}}
       <li class="flex items-center justify-between gap-3 py-2.5 text-sm">
         <span class="truncate">
@@ -400,7 +400,7 @@
     </div>
     {{end}}
   </section>
-</main>
+</div>
 
 <script>
 (function () {
@@ -421,11 +421,7 @@
       save.classList.toggle('hidden', name !== 'rules' && name !== 'apprules' && name !== 'schedules');
     }
     Array.prototype.forEach.call(bar.querySelectorAll('[data-tab]'), function (b) {
-      var on = b.getAttribute('data-tab') === name;
-      b.classList.toggle('bg-white', on);
-      b.classList.toggle('text-slate-900', on);
-      b.classList.toggle('shadow-sm', on);
-      b.classList.toggle('text-slate-600', !on);
+      b.classList.toggle('seg-active', b.getAttribute('data-tab') === name);
     });
   }
 

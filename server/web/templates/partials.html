@@ -7,83 +7,88 @@
   <title>{{.Site}}</title>
   <link rel="stylesheet" href="/static/app.css">
 </head>
-<body class="min-h-full bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100">
+<body class="min-h-full antialiased">
+{{end}}
+
+{{define "icon-devices"}}
+<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M10.5 18.5h3"/></svg>
+{{end}}
+{{define "icon-bank"}}
+<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6.5h16M4 12h16M4 17.5h10"/></svg>
+{{end}}
+{{define "icon-grid"}}
+<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg>
+{{end}}
+{{define "icon-upload"}}
+<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15"/></svg>
+{{end}}
+{{define "icon-log"}}
+<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
+{{end}}
+{{define "icon-globe"}}
+<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 2.5 14.4 0 17-2.5-2.6-2.5-14.4 0-17z"/></svg>
 {{end}}
 
 {{/*
-  控制台导航：桌面端左侧固定侧边栏，移动端顶部栏 + 抽屉。
-  这里会打开两列容器，由 foot 闭合；登录 / 安装页用 footSimple。
+  控制台骨架：桌面左侧固定侧边栏，移动端顶部栏 + 抽屉。
+  nav 打开两列容器，foot 负责闭合；登录 / 安装页用 footSimple。
 */}}
 {{define "nav"}}
 <div class="lg:flex lg:min-h-screen">
 
-  <aside class="hidden w-60 shrink-0 border-r border-slate-200 bg-white px-3 py-5 lg:flex lg:flex-col dark:border-slate-800 dark:bg-slate-900">
-    <a href="/console" class="mb-6 flex items-center gap-2 px-2 text-[17px] font-semibold">
-      <span class="grid size-9 place-items-center rounded-2xl bg-brand-600 text-sm font-bold text-white">守</span>
+  <aside class="side">
+    <a href="/console" class="side-brand">
+      <span class="side-logo">守</span>
       <span class="truncate">{{.Site}}</span>
     </a>
 
-    <nav class="flex flex-1 flex-col gap-1 text-[15px]">
-      <a href="/console" data-nav="/console" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
-        <span class="size-1.5 rounded-full bg-current opacity-60"></span>设备
-      </a>
-      <a href="/questions" data-nav="/questions" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
-        <span class="size-1.5 rounded-full bg-current opacity-60"></span>题库
-      </a>
-      <a href="/coverage" data-nav="/coverage" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
-        <span class="size-1.5 rounded-full bg-current opacity-60"></span>覆盖矩阵
-      </a>
-      <a href="/app-versions" data-nav="/app-versions" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
-        <span class="size-1.5 rounded-full bg-current opacity-60"></span>App 版本
-      </a>
-      <a href="/audit" data-nav="/audit" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
-        <span class="size-1.5 rounded-full bg-current opacity-60"></span>操作日志
-      </a>
-      <a href="/" data-nav="/" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
-        <span class="size-1.5 rounded-full bg-current opacity-60"></span>官网
-      </a>
-    </nav>
+    <p class="side-group">管控</p>
+    <a href="/console" data-nav="/console" class="nav-item">{{template "icon-devices"}}设备</a>
+    <a href="/questions" data-nav="/questions" class="nav-item">{{template "icon-bank"}}题库</a>
 
-    <div class="mt-4 border-t border-slate-200 pt-3 dark:border-slate-800">
-      <p class="truncate px-3 text-[13px] text-slate-500 dark:text-slate-400">{{.User}}</p>
-      <a href="/logout" class="mt-1 flex items-center rounded-xl px-3 py-2 text-[15px] text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">退出登录</a>
+    <p class="side-group">内容</p>
+    <a href="/coverage" data-nav="/coverage" class="nav-item">{{template "icon-grid"}}覆盖矩阵</a>
+    <a href="/app-versions" data-nav="/app-versions" class="nav-item">{{template "icon-upload"}}App 版本</a>
+
+    <p class="side-group">系统</p>
+    <a href="/audit" data-nav="/audit" class="nav-item">{{template "icon-log"}}操作日志</a>
+    <a href="/" data-nav="/" class="nav-item">{{template "icon-globe"}}官网</a>
+
+    <div class="side-foot">
+      <p class="side-user truncate">{{.User}}</p>
+      <p class="side-server">{{.Site}}</p>
+      <a href="/logout" class="mt-2 block rounded-lg px-0 py-1 text-[13px] text-[var(--ink-3)] hover:text-[var(--danger)]">退出登录</a>
     </div>
   </aside>
 
   <div class="flex min-w-0 flex-1 flex-col">
 
-    <header class="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-slate-200 bg-white/90 px-4 backdrop-blur lg:hidden dark:border-slate-800 dark:bg-slate-900/90">
+    <header class="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-[var(--border)] bg-[var(--surface)]/95 px-4 backdrop-blur lg:hidden">
       <a href="/console" class="flex items-center gap-2 font-semibold">
-        <span class="grid size-8 place-items-center rounded-xl bg-brand-600 text-xs font-bold text-white">守</span>
+        <span class="grid size-8 place-items-center rounded-xl bg-[var(--brand)] text-xs font-bold text-white">守</span>
         <span class="truncate">{{.Site}}</span>
       </a>
-      <button type="button" id="navOpen" class="grid size-11 place-items-center rounded-xl text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800" aria-label="打开菜单">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="size-5">
-          <path d="M4 7h16M4 12h16M4 17h16" stroke-linecap="round" />
-        </svg>
+      <button type="button" id="navOpen" class="grid size-11 place-items-center rounded-xl text-[var(--ink-2)] hover:bg-[var(--fill)]" aria-label="打开菜单">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="size-5"><path d="M4 7h16M4 12h16M4 17h16" stroke-linecap="round"/></svg>
       </button>
     </header>
 
     <div id="navDrawer" class="fixed inset-0 z-40 hidden lg:hidden">
-      <div id="navBackdrop" class="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"></div>
-      <div class="absolute inset-y-0 left-0 w-64 bg-white p-4 shadow-card dark:bg-slate-900">
+      <div id="navBackdrop" class="absolute inset-0 bg-black/45 backdrop-blur-sm"></div>
+      <div class="absolute inset-y-0 left-0 w-64 bg-[var(--surface)] p-4">
         <div class="mb-4 flex items-center justify-between">
           <span class="font-semibold">{{.Site}}</span>
-          <button type="button" id="navClose" class="grid size-11 place-items-center rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="关闭菜单">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="size-4">
-              <path d="M6 6l12 12M18 6L6 18" stroke-linecap="round" />
-            </svg>
+          <button type="button" id="navClose" class="grid size-11 place-items-center rounded-xl text-[var(--ink-2)] hover:bg-[var(--fill)]" aria-label="关闭菜单">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="size-4"><path d="M6 6l12 12M18 6L6 18" stroke-linecap="round"/></svg>
           </button>
         </div>
-        <nav class="flex flex-col gap-1 text-[15px]">
-          <a href="/console" data-nav="/console" class="rounded-xl px-3 py-3 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">设备</a>
-          <a href="/questions" data-nav="/questions" class="rounded-xl px-3 py-3 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">题库</a>
-          <a href="/coverage" data-nav="/coverage" class="rounded-xl px-3 py-3 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">覆盖矩阵</a>
-          <a href="/app-versions" data-nav="/app-versions" class="rounded-xl px-3 py-3 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">App 版本</a>
-          <a href="/audit" data-nav="/audit" class="rounded-xl px-3 py-3 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">操作日志</a>
-          <a href="/" data-nav="/" class="rounded-xl px-3 py-3 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">官网</a>
-          <a href="/logout" class="mt-2 rounded-xl px-3 py-3 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800">退出登录</a>
-        </nav>
+        <a href="/console" data-nav="/console" class="nav-item">{{template "icon-devices"}}设备</a>
+        <a href="/questions" data-nav="/questions" class="nav-item">{{template "icon-bank"}}题库</a>
+        <a href="/coverage" data-nav="/coverage" class="nav-item">{{template "icon-grid"}}覆盖矩阵</a>
+        <a href="/app-versions" data-nav="/app-versions" class="nav-item">{{template "icon-upload"}}App 版本</a>
+        <a href="/audit" data-nav="/audit" class="nav-item">{{template "icon-log"}}操作日志</a>
+        <a href="/" data-nav="/" class="nav-item">{{template "icon-globe"}}官网</a>
+        <a href="/logout" class="nav-item mt-2 text-[var(--ink-3)]">退出登录</a>
       </div>
     </div>
 
@@ -92,24 +97,19 @@
 
 {{define "foot"}}
     </div>
-
-    <footer class="px-4 py-8 text-[13px] text-slate-400 lg:px-8">{{.Site}} · 本地部署版 · 支持离线管控</footer>
+    <footer class="px-6 py-8 text-[12px] text-[var(--ink-3)] lg:px-9">{{.Site}} · 本地部署 · 支持离线管控</footer>
   </div>
 </div>
 
 <script>
   (function () {
-    // 当前页高亮：按 pathname 匹配 data-nav，模板不用各自传 active
     var path = location.pathname.replace(/\/$/, "") || "/console";
-    Array.prototype.forEach.call(document.querySelectorAll("[data-nav]"), function (a) {
-      var target = a.getAttribute("data-nav");
-      var hit = target === "/console"
-        ? path.indexOf("/console") === 0 || path.indexOf("/devices") === 0
-        : path.indexOf(target) === 0;
-      if (hit) {
-        a.classList.add("bg-brand-50", "font-medium", "text-brand-700");
-        a.classList.add("dark:bg-brand-950/40", "dark:text-brand-200");
-      }
+    document.querySelectorAll("[data-nav]").forEach(function (a) {
+      var t = a.getAttribute("data-nav");
+      var hit = t === "/console"
+        ? (path.indexOf("/console") === 0 || path.indexOf("/devices") === 0)
+        : path.indexOf(t) === 0;
+      if (hit) a.classList.add("nav-item-active");
     });
 
     var drawer = document.getElementById("navDrawer");
@@ -127,9 +127,9 @@
 </html>
 {{end}}
 
-{{/* 登录 / 安装向导用：没有侧边栏，只要页脚和收尾 */}}
+{{/* 登录 / 安装向导：没有侧边栏，只要页脚与收尾 */}}
 {{define "footSimple"}}
-<footer class="px-4 py-8 text-center text-[13px] text-slate-400">{{.Site}} · 本地部署版</footer>
+<footer class="px-4 py-10 text-center text-[12px] text-[var(--ink-3)]">{{.Site}} · 本地部署版</footer>
 </body>
 </html>
 {{end}}

@@ -1,42 +1,54 @@
 {{template "head" .}}
 {{template "nav" .}}
 
-<main class="mx-auto w-full max-w-5xl px-4 py-6 lg:px-8">
-  <div class="mb-4">
-    <h1 class="text-[32px] font-bold leading-tight tracking-tight">操作日志</h1>
-    <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">登录、安装、策略修改与远程指令都会记录，最多展示最近 200 条。</p>
+<div class="pg">
+  <div class="page-head">
+    <div>
+      <h1 class="page-title">操作日志</h1>
+      <p class="page-desc">登录、配对、策略修改与远程指令都会记录，最多展示最近 200 条。</p>
+    </div>
   </div>
 
-  <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+  <div class="card overflow-hidden" style="padding:0">
     {{if not .Audit}}
-    <p class="p-8 text-center text-sm text-slate-500 dark:text-slate-400">暂无日志。</p>
+    <div class="empty">
+      <div class="empty-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="size-6">
+          <circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" stroke-linecap="round" />
+        </svg>
+      </div>
+      <p class="empty-title">还没有操作记录</p>
+      <p class="empty-desc">安装完成后的每一次改动都会记在这里，方便回溯是谁改了什么。</p>
+    </div>
     {{else}}
-    <table class="w-full text-left text-sm">
-      <thead class="bg-slate-50 text-xs text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">
-        <tr>
-          <th class="px-4 py-3">时间</th>
-          <th class="px-4 py-3">操作者</th>
-          <th class="px-4 py-3">动作</th>
-          <th class="px-4 py-3">对象</th>
-          <th class="px-4 py-3">详情</th>
-          <th class="px-4 py-3">IP</th>
-        </tr>
-      </thead>
-      <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
-        {{range .Audit}}
-        <tr>
-          <td class="px-4 py-3 text-xs text-slate-500">{{datetime .At}}</td>
-          <td class="px-4 py-3">{{.Actor}}</td>
-          <td class="px-4 py-3"><span class="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] dark:bg-slate-800">{{.Action}}</span></td>
-          <td class="px-4 py-3">{{.Target}}</td>
-          <td class="px-4 py-3 text-slate-500 dark:text-slate-400">{{.Detail}}</td>
-          <td class="px-4 py-3 text-xs text-slate-500">{{.IP}}</td>
-        </tr>
-        {{end}}
-      </tbody>
-    </table>
+    <div class="overflow-x-auto">
+      <table class="tbl">
+        <thead>
+          <tr>
+            <th>时间</th>
+            <th>操作者</th>
+            <th>动作</th>
+            <th>对象</th>
+            <th>详情</th>
+            <th>IP</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .Audit}}
+          <tr>
+            <td class="whitespace-nowrap text-[12.5px] text-[var(--ink-2)]">{{datetime .At}}</td>
+            <td>{{.Actor}}</td>
+            <td><span class="badge badge-neutral">{{.Action}}</span></td>
+            <td>{{.Target}}</td>
+            <td class="text-[13px] text-[var(--ink-2)]">{{.Detail}}</td>
+            <td class="whitespace-nowrap text-[12.5px] text-[var(--ink-3)]">{{.IP}}</td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
     {{end}}
   </div>
-</main>
+</div>
 
 {{template "foot" .}}

@@ -46,6 +46,31 @@ func LoadTemplates(site, dir string) *Templates {
 			}
 			return "离线"
 		},
+		"onlineCount": func(list []deviceView) int {
+			n := 0
+			for _, d := range list {
+				if d.Online {
+					n++
+				}
+			}
+			return n
+		},
+		"totalMinutes": func(list []deviceView) int {
+			n := 0
+			for _, d := range list {
+				n += d.TodayMinutes
+			}
+			return n
+		},
+		"overLimitCount": func(list []deviceView) int {
+			n := 0
+			for _, d := range list {
+				if d.Limit > 0 && d.TodayMinutes >= d.Limit {
+					n++
+				}
+			}
+			return n
+		},
 		"statusClass": func(online bool) string {
 			if online {
 				return "bg-emerald-500"

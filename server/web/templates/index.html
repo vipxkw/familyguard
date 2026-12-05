@@ -1,81 +1,97 @@
 {{template "head" .}}
 {{template "nav" .}}
 
-<main class="mx-auto w-full max-w-5xl px-4 py-6 lg:px-8">
-  <div class="mb-6 flex flex-wrap items-end justify-between gap-3">
-    <div>
-      <h1 class="text-[32px] font-bold leading-tight tracking-tight">设备</h1>
-      <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">共 {{len .Devices}} 台设备{{if .InstalledAt}} · 安装于 {{datetime .InstalledAt}}{{end}}</p>
-    </div>
-    <div class="flex items-stretch overflow-hidden rounded-2xl border border-brand-200 bg-brand-50 dark:border-brand-900 dark:bg-brand-950/40">
-      <div class="px-4 py-3">
-        <p class="text-xs text-brand-600 dark:text-brand-300">配对码（在被控端输入）</p>
-        <p class="mt-1 font-mono text-xl tracking-[0.3em] text-brand-700 dark:text-brand-200">{{.PairCode}}</p>
-      </div>
-      <button type="button" id="qr-open"
-              class="flex w-16 shrink-0 flex-col items-center justify-center gap-1 border-l border-brand-200 text-brand-600 transition hover:bg-brand-100 dark:border-brand-900 dark:text-brand-300 dark:hover:bg-brand-900/40"
-              title="显示二维码，供被控端扫码配对">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="size-5">
-          <rect x="3" y="3" width="7" height="7" rx="1.5" />
-          <rect x="14" y="3" width="7" height="7" rx="1.5" />
-          <rect x="3" y="14" width="7" height="7" rx="1.5" />
-          <path d="M14 14h3v3h-3zM20 14v.01M14 20v.01M20 20v.01M17.5 17.5v.01" stroke-linecap="round" />
-        </svg>
-        <span class="text-[10px] leading-none">扫码</span>
-      </button>
-    </div>
-  </div>
+<div class="pg">
 
-  <div id="qr-modal" class="fixed inset-0 z-30 hidden items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-    <div class="w-full max-w-xs rounded-2xl bg-white p-5 shadow-xl dark:bg-slate-900">
-      <div class="flex items-start justify-between">
-        <div>
-          <p class="font-medium">扫码配对</p>
-          <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">被控端向导最后一步选「扫码配对」</p>
+  <div class="page-head">
+    <div>
+      <h1 class="page-title">设备</h1>
+      <p class="page-desc">共 {{len .Devices}} 台设备在线受控{{if .InstalledAt}} · 服务安装于 {{datetime .InstalledAt}}{{end}}</p>
+    </div>
+    <div class="page-actions">
+      <div class="card flex items-stretch overflow-hidden" style="padding:0">
+        <div class="px-4 py-2.5">
+          <p class="text-[11px] font-medium text-[var(--ink-3)]">配对码</p>
+          <p class="mt-0.5 font-mono text-[18px] font-semibold tracking-[0.22em] text-[var(--brand-strong)]">{{.PairCode}}</p>
         </div>
-        <button type="button" id="qr-close" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="关闭">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="size-4">
-            <path d="M6 6l12 12M18 6L6 18" stroke-linecap="round" />
+        <button type="button" id="qr-open"
+                class="flex w-14 shrink-0 flex-col items-center justify-center gap-1 border-l border-[var(--border)] text-[var(--brand-strong)] transition hover:bg-[var(--brand-soft)]"
+                title="显示二维码，供被控端扫码配对">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="size-[18px]">
+            <rect x="3" y="3" width="7" height="7" rx="1.5" />
+            <rect x="14" y="3" width="7" height="7" rx="1.5" />
+            <rect x="3" y="14" width="7" height="7" rx="1.5" />
+            <path d="M14 14h3v3h-3zM20 14v.01M14 20v.01M20 20v.01M17.5 17.5v.01" stroke-linecap="round" />
           </svg>
+          <span class="text-[10px] leading-none">扫码</span>
         </button>
       </div>
-      <div class="mt-4 grid place-items-center rounded-xl border border-slate-200 bg-white p-3">
-        <img id="qr-img" alt="配对二维码" class="size-52" width="208" height="208">
-      </div>
-      <p class="mt-3 text-center font-mono text-lg tracking-[0.3em] text-slate-800 dark:text-slate-100">{{.PairCode}}</p>
-      <p class="mt-1 break-all text-center text-[11px] text-slate-400">{{.PairBase}}</p>
-      <p class="mt-3 text-center text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">二维码里带着上面这个服务端地址，手机必须能访问它。若显示的是 localhost，请改用局域网 IP 或域名打开本页。</p>
     </div>
   </div>
 
+  {{if .Devices}}
+  <div class="stat-row">
+    <div class="stat">
+      <p class="stat-label">受控设备</p>
+      <p class="stat-value">{{len .Devices}}</p>
+      <p class="stat-hint">已绑定到本账号</p>
+    </div>
+    <div class="stat">
+      <p class="stat-label">在线</p>
+      <p class="stat-value">{{onlineCount .Devices}}</p>
+      <p class="stat-hint">最近 5 分钟内有心跳</p>
+    </div>
+    <div class="stat">
+      <p class="stat-label">今日总用量</p>
+      <p class="stat-value">{{minutes (totalMinutes .Devices)}}</p>
+      <p class="stat-hint">所有设备合计</p>
+    </div>
+    <div class="stat">
+      <p class="stat-label">用量已满</p>
+      <p class="stat-value">{{overLimitCount .Devices}}</p>
+      <p class="stat-hint">需要家长处理</p>
+    </div>
+  </div>
+  {{end}}
+
+  <p class="section-title">全部设备</p>
+
   {{if not .Devices}}
-  <div class="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center dark:border-slate-700 dark:bg-slate-900">
-    <p class="text-base font-medium">还没有设备</p>
-    <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">在孩子手机上安装被控端，输入上方 6 位配对码完成绑定。</p>
+  <div class="card">
+    <div class="empty">
+      <div class="empty-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="size-6">
+          <rect x="6" y="2.5" width="12" height="19" rx="3" /><path d="M10.5 18.5h3" stroke-linecap="round" />
+        </svg>
+      </div>
+      <p class="empty-title">还没有绑定设备</p>
+      <p class="empty-desc">在孩子手机上装好被控端，用上面的 6 位配对码完成绑定，设备会自动出现在这里。</p>
+      <button type="button" class="btn btn-secondary mt-1" onclick="document.getElementById('qr-open').click()">扫码配对</button>
+    </div>
   </div>
   {{else}}
   <div class="grid gap-3 sm:grid-cols-2">
     {{range .Devices}}
-    <a href="/devices/{{.ID}}" class="group rounded-2xl border border-slate-200 bg-white p-5 transition hover:border-brand-300 hover:shadow-sm dark:border-slate-800 dark:bg-slate-900 dark:hover:border-brand-800">
-      <div class="flex items-start justify-between">
-        <div>
-          <p class="font-medium">{{.Name}}</p>
-          <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{.Model}} · Android {{.SDK}}</p>
+    <a href="/devices/{{.ID}}" class="card card-pad block transition hover:border-[var(--brand)]">
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <p class="truncate text-[16px] font-semibold">{{.Name}}</p>
+          <p class="mt-0.5 truncate text-[12.5px] text-[var(--ink-2)]">{{.Model}} · Android {{.SDK}}</p>
         </div>
-        <span class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-          <span class="size-1.5 rounded-full {{statusClass .Online}}"></span>{{statusText .Online}}
+        <span class="badge {{if .Online}}badge-success{{else}}badge-neutral{{end}}">
+          <span class="dot"></span>{{statusText .Online}}
         </span>
       </div>
+
       <div class="mt-4">
-        <div class="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-          <span>今日已用 {{minutes .TodayMinutes}}</span>
+        <div class="flex items-baseline justify-between text-[12.5px] text-[var(--ink-2)]">
+          <span>今日已用 <b class="text-[var(--ink)]">{{minutes .TodayMinutes}}</b></span>
           <span>上限 {{minutes .Limit}}</span>
         </div>
-        <div class="mt-2 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-          <div class="h-full rounded-full bg-brand-500" style="width: {{pct .TodayMinutes .Limit}}%"></div>
-        </div>
+        <div class="progress mt-2"><span style="width: {{pct .TodayMinutes .Limit}}%"></span></div>
       </div>
-      <div class="mt-4 flex items-center justify-between text-xs text-slate-400">
+
+      <div class="mt-4 flex items-center justify-between border-t border-[var(--border)] pt-3 text-[12px] text-[var(--ink-3)]">
         <span>电量 {{.Battery}}%</span>
         <span>最近在线 {{datetime .LastSeen}}</span>
       </div>
@@ -83,33 +99,44 @@
     {{end}}
   </div>
   {{end}}
-</main>
+</div>
+
+<div id="qr-modal" class="modal-mask hidden">
+  <div class="modal-card">
+    <div class="flex items-start justify-between">
+      <div>
+        <p class="text-[16px] font-semibold">扫码配对</p>
+        <p class="mt-1 text-[12.5px] text-[var(--ink-2)]">被控端向导最后一步选「扫码配对」</p>
+      </div>
+      <button type="button" id="qr-close" class="grid size-8 place-items-center rounded-lg text-[var(--ink-3)] hover:bg-[var(--fill)]" aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="size-4">
+          <path d="M6 6l12 12M18 6L6 18" stroke-linecap="round" />
+        </svg>
+      </button>
+    </div>
+    <div class="mt-4 grid place-items-center rounded-xl border border-[var(--border)] bg-white p-3">
+      <img id="qr-img" alt="配对二维码" class="size-52" width="208" height="208">
+    </div>
+    <p class="mt-3 text-center font-mono text-[17px] tracking-[0.22em]">{{.PairCode}}</p>
+    <p class="mt-1 break-all text-center text-[11px] text-[var(--ink-3)]">{{.PairBase}}</p>
+    <p class="mt-3 text-center text-[11.5px] leading-relaxed text-[var(--ink-2)]">二维码里带着上面的服务端地址。若显示的是 localhost，请改用局域网 IP 打开本页再生成。</p>
+  </div>
+</div>
 
 <script>
   (function () {
     var modal = document.getElementById('qr-modal');
     var img = document.getElementById('qr-img');
     if (!modal || !img) return;
-
     function open() {
-      // 每次打开都重新取图：配对码可能被重置，且请求地址不同生成的二维码也不同
       img.src = '/api/paircode/qr?t=' + Date.now();
       modal.classList.remove('hidden');
-      modal.classList.add('flex');
     }
-    function close() {
-      modal.classList.add('hidden');
-      modal.classList.remove('flex');
-    }
-
+    function close() { modal.classList.add('hidden'); }
     document.getElementById('qr-open').addEventListener('click', open);
     document.getElementById('qr-close').addEventListener('click', close);
-    modal.addEventListener('click', function (e) {
-      if (e.target === modal) close();
-    });
-    document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') close();
-    });
+    modal.addEventListener('click', function (e) { if (e.target === modal) close(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
   })();
 </script>
 

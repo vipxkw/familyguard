@@ -2,7 +2,7 @@
 <main class="mx-auto w-full max-w-3xl px-4 py-8 lg:px-8">
   <div class="mb-8 text-center">
     <div class="mx-auto mb-4 grid size-14 place-items-center rounded-2xl bg-brand-600 text-2xl text-white">守</div>
-    <h1 class="text-[32px] font-bold leading-tight tracking-tight">安装 {{.Site}}</h1>
+    <h1 class="page-title">安装 {{.Site}}</h1>
     <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">两步完成初始化：选择数据库、创建管理员账号</p>
   </div>
 
@@ -41,30 +41,30 @@
       <div class="mt-4 space-y-3" id="sqliteFields">
         <label class="block text-sm">
           <span class="mb-1 block text-slate-600 dark:text-slate-300">数据库文件路径</span>
-          <input name="sqlitePath" value="{{.Config.SQLitePath}}" class="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm dark:border-slate-700 dark:bg-slate-950">
+          <input name="sqlitePath" value="{{.Config.SQLitePath}}" class="input">
         </label>
       </div>
 
       <div class="mt-4 grid gap-3 sm:grid-cols-2" id="mysqlFields">
         <label class="block text-sm">
           <span class="mb-1 block text-slate-600 dark:text-slate-300">主机</span>
-          <input name="mysqlHost" value="{{.Config.MySQL.Host}}" class="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm dark:border-slate-700 dark:bg-slate-950">
+          <input name="mysqlHost" value="{{.Config.MySQL.Host}}" class="input">
         </label>
         <label class="block text-sm">
           <span class="mb-1 block text-slate-600 dark:text-slate-300">端口</span>
-          <input name="mysqlPort" type="number" value="{{.Config.MySQL.Port}}" class="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm dark:border-slate-700 dark:bg-slate-950">
+          <input name="mysqlPort" type="number" value="{{.Config.MySQL.Port}}" class="input">
         </label>
         <label class="block text-sm">
           <span class="mb-1 block text-slate-600 dark:text-slate-300">用户名</span>
-          <input name="mysqlUser" value="{{.Config.MySQL.User}}" class="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm dark:border-slate-700 dark:bg-slate-950">
+          <input name="mysqlUser" value="{{.Config.MySQL.User}}" class="input">
         </label>
         <label class="block text-sm">
           <span class="mb-1 block text-slate-600 dark:text-slate-300">密码</span>
-          <input name="mysqlPassword" type="password" value="{{.Config.MySQL.Password}}" class="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm dark:border-slate-700 dark:bg-slate-950">
+          <input name="mysqlPassword" type="password" value="{{.Config.MySQL.Password}}" class="input">
         </label>
         <label class="block text-sm sm:col-span-2">
           <span class="mb-1 block text-slate-600 dark:text-slate-300">数据库名</span>
-          <input name="mysqlDatabase" value="{{.Config.MySQL.Database}}" class="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm dark:border-slate-700 dark:bg-slate-950">
+          <input name="mysqlDatabase" value="{{.Config.MySQL.Database}}" class="input">
         </label>
       </div>
     </section>
@@ -74,25 +74,25 @@
       <div class="mt-4 grid gap-3 sm:grid-cols-2">
         <label class="block text-sm sm:col-span-2">
           <span class="mb-1 block text-slate-600 dark:text-slate-300">站点名称（显示在官网与控制台）</span>
-          <input name="siteName" value="{{.Config.SiteName}}" class="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm dark:border-slate-700 dark:bg-slate-950">
+          <input name="siteName" value="{{.Config.SiteName}}" class="input">
         </label>
         <label class="block text-sm">
           <span class="mb-1 block text-slate-600 dark:text-slate-300">管理员账号</span>
-          <input name="adminUser" autocomplete="username" required placeholder="至少 3 位" class="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm dark:border-slate-700 dark:bg-slate-950">
+          <input name="adminUser" autocomplete="username" required placeholder="至少 3 位" class="input">
         </label>
         <label class="block text-sm">
           <span class="mb-1 block text-slate-600 dark:text-slate-300">管理员密码</span>
-          <input name="adminPassword" type="password" autocomplete="new-password" required placeholder="至少 6 位" class="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm dark:border-slate-700 dark:bg-slate-950">
+          <input name="adminPassword" type="password" autocomplete="new-password" required placeholder="至少 6 位" class="input">
         </label>
         <label class="block text-sm sm:col-span-2">
           <span class="mb-1 block text-slate-600 dark:text-slate-300">确认密码</span>
-          <input name="adminPassword2" type="password" autocomplete="new-password" required class="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm dark:border-slate-700 dark:bg-slate-950">
+          <input name="adminPassword2" type="password" autocomplete="new-password" required class="input">
         </label>
       </div>
       <p class="mt-3 text-xs text-slate-500 dark:text-slate-400">密码使用 bcrypt 加盐存储；安装完成后配置写入 config.json，请勿泄露该文件。</p>
     </section>
 
-    <button type="submit" class="h-12 w-full rounded-xl bg-brand-600 text-sm font-medium text-white hover:bg-brand-500">开始安装</button>
+    <button type="submit" class="btn btn-primary btn-block">开始安装</button>
   </form>
 
   <script>
@@ -104,5 +104,5 @@
     switchDriver();
   </script>
   {{end}}
-</main>
+</div>
 {{template "footSimple" .}}

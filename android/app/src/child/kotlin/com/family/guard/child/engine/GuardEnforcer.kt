@@ -115,7 +115,8 @@ object GuardEnforcer {
         val current = if (raw == "null") "" else raw
         if (!current.split(':').any { it.equals(self, ignoreCase = true) }) {
             val value = if (current.isBlank()) self else "$current:$self"
-            RootShell.exec("settings put secure enabled_accessibility_services $value")
+            // 值来自系统设置，单引号包一下再交给 shell，避免其中的字符被解释成命令
+            RootShell.exec("settings put secure enabled_accessibility_services '${value.replace("'", "")}'")
         }
         RootShell.exec("settings put secure accessibility_enabled 1")
         // 系统侧生效有几十毫秒延迟，稍等一下再回读
@@ -451,7 +452,8 @@ object GuardEnforcer {
             RootShell.exec("settings delete secure enabled_accessibility_services")
             RootShell.exec("settings put secure accessibility_enabled 0")
         } else {
-            RootShell.exec("settings put secure enabled_accessibility_services ${remain.joinToString(":")}")
+            val value = remain.joinToString(":").replace("'", "")
+            RootShell.exec("settings put secure enabled_accessibility_services '$value'")
         }
     }
 

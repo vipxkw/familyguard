@@ -178,8 +178,13 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
     fun releaseControl(pin: String, onDone: (String?) -> Unit) {
         viewModelScope.launch {
             val context = getApplication<Application>()
+            // 策略没读出来时不能直接放行：那样等于不校验密码就能解除管控。
             val policy = runCatching { ServiceLocator.repository.cachedPolicy() }.getOrNull()
-            if (policy != null && !pinMatches(policy, pin)) {
+            if (policy == null) {
+                onDone("策略尚未同步，请联网后重试")
+                return@launch
+            }
+            if (!policy.pinMatches(pin)) {
                 onDone("家长密码不正确")
                 return@launch
             }
@@ -206,15 +211,7 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun pinMatches(policy: Policy, pin: String): Boolean {
-        if (policy.appPasswordHash.isNotBlank()) {
-            val digest = java.security.MessageDigest.getInstance("SHA-256")
-                .digest((policy.appPasswordSalt + "|" + pin).toByteArray(Charsets.UTF_8))
-            val hex = digest.joinToString("") { "%02x".format(it) }
-            return hex.equals(policy.appPasswordHash, ignoreCase = true)
-        }
-        return policy.appPassword.isBlank() || pin == policy.appPassword
-    }
+    private fun pinMatches(policy: Policy, pin: String): Boolean = policy.pinMatches(pin)
 
     companion object {
         fun factory(): ViewModelProvider.Factory = viewModelFactory {

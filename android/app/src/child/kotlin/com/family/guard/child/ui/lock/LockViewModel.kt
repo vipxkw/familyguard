@@ -85,7 +85,7 @@ class LockViewModel(application: Application) : AndroidViewModel(application) {
         val current = _state.value as? LockUiState.Content ?: return
         viewModelScope.launch {
             val policy = repository.cachedPolicy()
-            if (matches(policy.appPasswordHash, policy.appPasswordSalt, policy.appPassword, current.pin)) {
+            if (policy.pinMatches(current.pin)) {
                 val key = passKey(current.pkg)
                 repository.grantPass(key, PIN_GRANT_MINUTES)
                 GuardEnforcer.releasePackage(key)
@@ -95,17 +95,6 @@ class LockViewModel(application: Application) : AndroidViewModel(application) {
                 _state.value = current.copy(pinError = true)
             }
         }
-    }
-
-    /** 与服务端 model.HashPin 一致：sha256(salt + "|" + pin)。 */
-    private fun matches(hash: String, salt: String, plain: String, pin: String): Boolean {
-        if (hash.isNotBlank()) {
-            val digest = java.security.MessageDigest.getInstance("SHA-256")
-                .digest((salt + "|" + pin).toByteArray(Charsets.UTF_8))
-            val hex = digest.joinToString("") { "%02x".format(it) }
-            return hex.equals(hash, ignoreCase = true)
-        }
-        return plain.isBlank() || pin == plain
     }
 
     fun openQuiz() {

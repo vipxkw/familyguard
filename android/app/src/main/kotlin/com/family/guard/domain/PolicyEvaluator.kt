@@ -11,14 +11,16 @@ import java.time.LocalTime
  * 纯函数形式的管控判定，没有 Android 依赖，方便单元测试与离线执行。
  *
  * 优先级：
- * 时段白名单 > 单应用放行 > 禁用 > 封禁 > 全局放行 > 系统设置/安装器 > 宵禁 > 全局限额 > 单应用限额
+ * 时段白名单 > 单应用放行 > 禁用 > 封禁 > 系统设置/安装器保护 > 全局放行 > 宵禁 > 全局限额 > 单应用限额
  *
- * 三点必须记住：
+ * 四点必须记住：
  * 1. 时段白名单排最前，学习时段不能用答题奖励绕开；
  * 2. 「单应用放行」（家长在该应用锁定页输密码）必须早于「禁用 / 封禁」，
  *    否则密码输完下一次判定又被拦回去 —— 页面写着「可输密码打开」却打不开；
  * 3. 「全局放行」（额度用完答题换来的时间）必须晚于「禁用 / 封禁」，
- *    否则孩子答一道题就能把家长禁掉的应用打开。
+ *    否则孩子答一道题就能把家长禁掉的应用打开；
+ * 4. 「系统设置/安装器保护」必须晚于「单应用放行」、早于「全局放行」：
+ *    家长输密码可以进设置，孩子答题换来的时间不行 —— 否则等于用奖励时间拆管控本身。
  */
 object PolicyEvaluator {
 
@@ -92,12 +94,10 @@ object PolicyEvaluator {
         if (policy.isBlocked(pkg)) {
             return Decision(true, BlockReason.LOCKED_BY_PARENT, label, remaining)
         }
-        // 全局放行（额度用完时答题/输密码换来的时间）：
-        // 放在「禁用 / 封禁」之后，孩子不能靠回答一道题就把家长禁掉的应用打开。
-        if (globalPassUntilMillis > nowMillis) {
-            return Decision(false, null, label, remaining)
-        }
-        // guardSystem：除密码/答题放行外，系统设置与安装器始终拦截，防止关闭无障碍或偷装应用
+        // guardSystem：系统设置与安装器只认家长密码，答题换来的时间不顶用。
+        // 这一段必须排在「全局放行」之前——
+        // 否则孩子答一道算术题拿到 10 分钟，就能打开设置关掉无障碍、或者装应用，
+        // 等于用奖励时间把管控本身拆了。
         if (policy.guardSystem && isGuardedSystem(pkg)) {
             return Decision(
                 true,
@@ -106,6 +106,11 @@ object PolicyEvaluator {
                 remaining,
                 canQuiz = false,
             )
+        }
+        // 全局放行（额度用完时答题/输密码换来的时间）：
+        // 放在「禁用 / 封禁 / 系统保护」之后，只能用来继续玩普通应用。
+        if (globalPassUntilMillis > nowMillis) {
+            return Decision(false, null, label, remaining)
         }
         if (isBedtime(policy, now.toLocalTime())) {
             return Decision(true, BlockReason.BEDTIME, label, remaining, canQuiz = false)

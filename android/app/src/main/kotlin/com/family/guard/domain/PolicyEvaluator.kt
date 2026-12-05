@@ -11,16 +11,17 @@ import java.time.LocalTime
  * 纯函数形式的管控判定，没有 Android 依赖，方便单元测试与离线执行。
  *
  * 优先级：
- * 时段白名单 > 单应用放行 > 禁用 > 封禁 > 系统设置/安装器保护 > 全局放行 > 宵禁 > 全局限额 > 单应用限额
+ * 时段白名单 > 单应用放行 > 禁用 > 封禁 > 系统设置/安装器保护 > 宵禁 > 全局放行 > 全局限额 > 单应用限额
  *
- * 四点必须记住：
+ * 五点必须记住：
  * 1. 时段白名单排最前，学习时段不能用答题奖励绕开；
  * 2. 「单应用放行」（家长在该应用锁定页输密码）必须早于「禁用 / 封禁」，
  *    否则密码输完下一次判定又被拦回去 —— 页面写着「可输密码打开」却打不开；
- * 3. 「全局放行」（额度用完答题换来的时间）必须晚于「禁用 / 封禁」，
- *    否则孩子答一道题就能把家长禁掉的应用打开；
- * 4. 「系统设置/安装器保护」必须晚于「单应用放行」、早于「全局放行」：
- *    家长输密码可以进设置，孩子答题换来的时间不行 —— 否则等于用奖励时间拆管控本身。
+ * 3. 「系统设置/安装器保护」必须晚于「单应用放行」、早于「全局放行」：
+ *    家长输密码可以进设置，孩子答题换来的时间不行 —— 否则等于用奖励时间拆管控本身；
+ * 4. 「宵禁」必须早于「全局放行」：夜里答题不该换来继续玩的时间；
+ * 5. 「全局放行」（额度用完答题换来的时间）必须晚于「禁用 / 封禁」，
+ *    否则孩子答一道题就能把家长禁掉的应用打开。
  */
 object PolicyEvaluator {
 
@@ -107,13 +108,15 @@ object PolicyEvaluator {
                 canQuiz = false,
             )
         }
-        // 全局放行（额度用完时答题/输密码换来的时间）：
-        // 放在「禁用 / 封禁 / 系统保护」之后，只能用来继续玩普通应用。
-        if (globalPassUntilMillis > nowMillis) {
-            return Decision(false, null, label, remaining)
-        }
+        // 宵禁排在「全局放行」之前：答题换来的时间是给「白天额度用完了」留的缓冲，
+        // 不是深夜里继续玩的通行证。之前放在后面，孩子答一道题就能突破宵禁。
         if (isBedtime(policy, now.toLocalTime())) {
             return Decision(true, BlockReason.BEDTIME, label, remaining, canQuiz = false)
+        }
+        // 全局放行（额度用完时答题/输密码换来的时间）：
+        // 放在「禁用 / 封禁 / 系统保护 / 宵禁」之后，只能用来继续玩普通应用。
+        if (globalPassUntilMillis > nowMillis) {
+            return Decision(false, null, label, remaining)
         }
         if (policy.dailyLimitMinutes > 0 && remaining <= 0) {
             // 全局限额用完：这是「今天整体没时间了」，答题/密码放行要按**全局**生效，
@@ -131,13 +134,37 @@ object PolicyEvaluator {
         return Decision(false, null, label, remaining)
     }
 
-    /** 系统设置、各家安装器：guardSystem 打开时不允许绕过。 */
+    /**
+     * 系统设置、各家安装器/商店：guardSystem 打开时不允许绕过。
+     *
+     * 不能只写 AOSP 的包名：小米/华为/OPPO 这些 ROM 的「设置」入口分散在安全中心、
+     * 权限管理里，应用商店也能装 APK。漏掉一个，孩子就能从那条路
+     * 关掉无障碍或装个新应用，等于管控被拆。
+     */
+    private val GUARDED_SYSTEM_PACKAGES = setOf(
+        // 设置
+        "com.android.settings",
+        "com.android.settings.intelligence",
+        // 安装器 / 权限弹窗（Android 10+ 的安装确认其实在 permissioncontroller）
+        "com.android.packageinstaller",
+        "com.google.android.packageinstaller",
+        "com.android.permissioncontroller",
+        "com.google.android.permissioncontroller",
+        // 小米
+        "com.miui.packageinstaller",
+        "com.miui.securitycenter",
+        "com.miui.securitymanager",
+        "com.miui.permcenter",
+        "com.xiaomi.market",
+        // 其它商店（能装应用就能绕过管控）
+        "com.android.vending",
+        "com.huawei.appmarket",
+        "com.heytap.market",
+        "com.oppo.market",
+    )
+
     fun isGuardedSystem(pkg: String): Boolean {
-        if (pkg in setOf(
-                "com.android.settings",
-                "com.android.settings.intelligence",
-            )
-        ) return true
+        if (pkg in GUARDED_SYSTEM_PACKAGES) return true
         val lower = pkg.lowercase()
         return lower.contains("packageinstaller") || lower.contains("installer")
     }

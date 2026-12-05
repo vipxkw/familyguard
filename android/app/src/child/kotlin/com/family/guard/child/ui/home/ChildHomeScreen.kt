@@ -172,11 +172,12 @@ private fun ContentList(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Text(
-                                // 每日时长设成 0 表示不限，别显示成「剩余 0 分钟」
-                                text = if (state.limitMinutes <= 0) {
-                                    stringResource(R.string.child_no_limit)
-                                } else {
-                                    minutesText(state.remainingMinutes)
+                                // 宵禁中先说「休息中」：这期间统计窗口为空，剩余永远是满额，
+                                // 直接显示「还能玩 2 小时」等于骗人
+                                text = when {
+                                    state.inBedtime -> stringResource(R.string.child_bedtime_now)
+                                    state.limitMinutes <= 0 -> stringResource(R.string.child_no_limit)
+                                    else -> minutesText(state.remainingMinutes)
                                 },
                                 style = MaterialTheme.typography.headlineSmall,
                             )
@@ -195,10 +196,10 @@ private fun ContentList(
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = if (state.limitMinutes <= 0) {
-                            stringResource(R.string.child_used_only, state.usedMinutes)
-                        } else {
-                            stringResource(R.string.child_used_of_limit, state.usedMinutes, state.limitMinutes)
+                        text = when {
+                            state.inBedtime -> stringResource(R.string.child_bedtime_desc)
+                            state.limitMinutes <= 0 -> stringResource(R.string.child_used_only, state.usedMinutes)
+                            else -> stringResource(R.string.child_used_of_limit, state.usedMinutes, state.limitMinutes)
                         },
                         style = MaterialTheme.typography.labelSmall,
                     )

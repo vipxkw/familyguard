@@ -11,6 +11,7 @@ import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.family.guard.MainActivity
@@ -21,6 +22,7 @@ import com.family.guard.child.engine.GuardRuntime
 import com.family.guard.child.engine.PermissionChecker
 import com.family.guard.child.engine.RootShell
 import com.family.guard.child.engine.UsageTracker
+import com.family.guard.child.overlay.LockOverlay
 import com.family.guard.data.remote.CommandDto
 import com.family.guard.data.remote.UsageItemDto
 import com.family.guard.di.ServiceLocator
@@ -53,6 +55,8 @@ class GuardService : Service() {
     private var lastReconcileAt = 0L
     /** 上一次做完整策略判定的时间；同一应用停留期间不必每轮都评估。 */
     private var lastEvalAt = 0L
+    /** 上一次宵禁检查的时间：整机规则按 2 秒核一次就够。 */
+    private var lastCurfewCheckAt = 0L
     /** 无障碍是否就绪（每 10 秒在 refreshGates 里刷新），决定轮询频率。 */
     @Volatile
     private var accessibilityReady = false
@@ -136,6 +140,14 @@ class GuardService : Service() {
         }
         val canEnforce = GuardRuntime.canEnforce
 
+        // 宵禁是整机时间规则，跟「现在开着哪个应用」无关：
+        // 之前只在识别到前台应用时才判，拿不到前台（没给使用情况权限、无障碍被杀）
+        // 就整轮跳过，于是夜里照样能玩。这里独立按时间核一次。
+        if (canEnforce && now - lastCurfewCheckAt >= 2_000L) {
+            lastCurfewCheckAt = now
+            runCatching { GuardEnforcer.enforceCurfew() }
+        }
+
         // 每轮都必须重新问系统「现在前台是谁」。
         // 这里以前写成 `foregroundPackage.value ?: UsageTracker.currentForeground(...)`：
         // 一旦这个 StateFlow 有值，`?:` 右边就永远不会执行。没有无障碍服务时（设备所有者 / Root 模式）
@@ -156,6 +168,11 @@ class GuardService : Service() {
         }
         // 锁还在、但拦截页已经不在屏幕上了（被划掉 / 被切走 / 被系统回收）→ 重新拉起来
         if (canEnforce) runCatching { GuardEnforcer.reassertLock(this) }
+        // 反过来：锁已经解除（点了「回到桌面」、家长在控制台解锁）→ 悬浮层必须撤掉，
+        // 否则屏幕上还挂着一个已经无效的拦截页
+        if (LockOverlay.isShowing && GuardRuntime.lockState.value == null) {
+            runCatching { LockOverlay.hide() }
+        }
 
         if (now - lastReconcileAt > 30_000L) {
             lastReconcileAt = now
@@ -216,6 +233,26 @@ class GuardService : Service() {
             }
         }
         GuardEnforcer.refreshActivation(this)
+
+        // 这两行是排障用的：家长反馈「没管控住」时，先看这里——
+        // 是没激活、引导没完成、被解除过，还是策略里根本没开宵禁/系统保护。
+        Log.i(
+            TAG,
+            "gates canEnforce=${GuardRuntime.canEnforce} activated=${GuardRuntime.activated.value} " +
+                "onboarded=${GuardRuntime.onboarded.value} released=${GuardRuntime.released.value} " +
+                "a11y=$accessibilityReady usage=${PermissionChecker.hasUsageAccess(this)} " +
+                "mode=${GuardRuntime.selectedMode.value}",
+        )
+        runCatching {
+            val p = ServiceLocator.repository.cachedPolicy()
+            Log.i(
+                TAG,
+                "policy daily=${p.dailyLimitMinutes} bedtime='${p.bedtimeStart}'-'${p.bedtimeEnd}' " +
+                    "guardSystem=${p.guardSystem} quiz=${p.quizEnabled} " +
+                    "rules=${p.rules.size} locked=${p.rules.count { it.locked }} " +
+                    "blocked=${p.blockedPackages.size} schedules=${p.schedules.size}",
+            )
+        }
     }
 
     /**
@@ -364,6 +401,7 @@ class GuardService : Service() {
 
     companion object {
         private const val CHANNEL_ID = "guard_service"
+        private const val TAG = "GuardService"
         private const val NOTIFICATION_ID = 1001
 
         fun start(context: Context) {

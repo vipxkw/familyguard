@@ -33,6 +33,13 @@ sealed interface ChildHomeUiState {
         val remainingMinutes: Int,
         val apps: List<AppUsageItem>,
         val lastSyncAt: Long,
+        /**
+         * 现在是不是宵禁时段。
+         * 宵禁期间统计窗口是空的（这期间的用时不记入当天额度），
+         * 于是「剩余」永远等于总额度 —— 家长看到「还能玩 2 小时」，
+         * 实际上现在根本不许玩。首页必须把这个状态说清楚。
+         */
+        val inBedtime: Boolean = false,
     ) : ChildHomeUiState
 
     data object Empty : ChildHomeUiState
@@ -47,6 +54,7 @@ private data class HomeSnapshot(
     val limitMinutes: Int,
     val apps: List<AppUsageItem>,
     val lastSyncAt: Long,
+    val inBedtime: Boolean,
 )
 
 class ChildHomeViewModel(application: Application) : AndroidViewModel(application) {
@@ -89,6 +97,10 @@ class ChildHomeViewModel(application: Application) : AndroidViewModel(applicatio
                     limitMinutes = policy.dailyLimitMinutes,
                     apps = apps,
                     lastSyncAt = lastSync,
+                    inBedtime = com.family.guard.domain.PolicyEvaluator.isBedtime(
+                        policy,
+                        java.time.LocalTime.now(),
+                    ),
                 )
             }.catch { throwable ->
                 _state.value = ChildHomeUiState.Error(throwable.message.orEmpty())
@@ -108,6 +120,7 @@ class ChildHomeViewModel(application: Application) : AndroidViewModel(applicatio
                         remainingMinutes = (snapshot.limitMinutes - snapshot.usedMinutes).coerceAtLeast(0),
                         apps = snapshot.apps,
                         lastSyncAt = snapshot.lastSyncAt,
+                        inBedtime = snapshot.inBedtime,
                     )
                 }
             }

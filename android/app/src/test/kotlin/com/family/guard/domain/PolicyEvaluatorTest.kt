@@ -172,4 +172,27 @@ class PolicyEvaluatorTest {
         assertEquals(BlockReason.BEDTIME, d.reason)
         assertFalse(d.canQuiz)
     }
+
+    @Test
+    fun `宵禁期间答题换来的全局放行无效`() {
+        // 宵禁是家长的休息时间决定，白天额度用完的奖励不能当深夜通行证
+        val p = policy(bedtime = "21:30" to "07:00")
+        val d = evaluate(
+            p, "com.video",
+            at = LocalDateTime.of(2026, 12, 5, 23, 0),
+            globalPass = nowMillis + 10 * 60_000L,
+        )
+        assertEquals(BlockReason.BEDTIME, d.reason)
+    }
+
+    @Test
+    fun `宵禁期间家长密码仍然可以放行`() {
+        val p = policy(bedtime = "21:30" to "07:00")
+        val d = evaluate(
+            p, "com.video",
+            at = LocalDateTime.of(2026, 12, 5, 23, 0),
+            appPass = nowMillis + 5 * 60_000L,
+        )
+        assertFalse(d.blocked)
+    }
 }

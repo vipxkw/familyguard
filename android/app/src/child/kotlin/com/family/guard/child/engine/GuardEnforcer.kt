@@ -4,8 +4,10 @@ import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import com.family.guard.MainActivity
 import com.family.guard.child.admin.GuardAdminReceiver
+import com.family.guard.child.overlay.LockOverlay
 import com.family.guard.child.service.CommandSocket
 import com.family.guard.child.service.GuardService
 import com.family.guard.domain.PolicyEvaluator
@@ -16,6 +18,7 @@ import com.family.guard.di.ServiceLocator
 import com.family.guard.child.service.ChildScope
 import kotlinx.coroutines.launch
 import java.time.LocalDateTime
+import java.time.LocalTime
 
 /**
  * 管控执行器：把「判定」翻译成「动作」。
@@ -24,6 +27,8 @@ import java.time.LocalDateTime
 object GuardEnforcer {
 
     const val EXTRA_LOCK = "extra_lock"
+
+    private const val TAG = "GuardEnforcer"
 
     /** 「全局放行」的存储键：额度用完时答题/密码给的是整机时间，不是某个应用的时间。 */
     const val GLOBAL_PASS = "*"
@@ -223,6 +228,7 @@ object GuardEnforcer {
             return
         }
         val decision = evaluate(pkg)
+        Log.i(TAG, "前台=$pkg blocked=${decision.blocked} reason=${decision.reason}")
         if (!decision.blocked) {
             val current = GuardRuntime.lockState.value
             if (current != null && current.pkg == pkg) GuardRuntime.clearLock()
@@ -240,7 +246,7 @@ object GuardEnforcer {
         if (current != null &&
             current.pkg == pkg &&
             current.reason == decision.reason &&
-            GuardRuntime.lockVisible.value
+            isLockUiVisible()
         ) {
             return
         }
@@ -258,7 +264,7 @@ object GuardEnforcer {
         )
         // 直接把拦截页盖在被拦应用上面，不再先跳一次桌面：
         // 孩子看到的是「应用刚起来就被盖住」，而不是「应用 → 桌面 → 拦截页」两次跳转。
-        launchLockScreen(context)
+        showLockUi(context)
         reportBlocked(pkg, decision)
     }
 
@@ -330,7 +336,7 @@ object GuardEnforcer {
                 canQuiz = false,
             )
         )
-        launchLockScreen(context)
+        showLockUi(context)
         // 无障碍模式也能真正熄屏（Android 9+），DeviceOwner 走 lockNow
         if (!GuardRuntime.lockScreen()) {
             engine?.lockDevice()
@@ -345,6 +351,8 @@ object GuardEnforcer {
     fun releaseAll() {
         val current = GuardRuntime.lockState.value
         GuardRuntime.clearLock()
+        // 悬浮拦截面不归 Activity 生命周期管，必须显式撤掉
+        runCatching { LockOverlay.hide() }
         suspended.toList().forEach { releasePackage(it) }
         if (current != null && current.pkg != "*" && current.pkg.isNotBlank()) {
             releasePackage(current.pkg)
@@ -390,6 +398,7 @@ object GuardEnforcer {
         GuardRuntime.setSelectedMode(null)
         GuardRuntime.setActivated(false)
         GuardRuntime.clearLock()
+        runCatching { LockOverlay.hide() }
         GuardService.stop(app)
         CommandSocket.close()
 
@@ -521,16 +530,79 @@ object GuardEnforcer {
      * 锁还没解除、但拦截页已经不在屏幕上了（被从最近任务划掉、被别的页面盖住、或进程被回收）：
      * 把它重新拉起来。没有这一步，孩子划掉拦截页就能继续用被拦的应用。
      */
+    /**
+     * 宵禁是「整机时间规则」，必须独立于前台识别。
+     *
+     * 之前宵禁只在 [handleForeground] 里判：拿不到前台应用时（没给「使用情况访问」、
+     * 无障碍服务被系统杀掉、或厂商 ROM 不给事件）整轮就跳过，
+     * 于是夜里孩子照样能玩——这正是「宵禁时间还能玩」的原因。
+     * 现在由守护循环按时间轮询，跟当前开着什么应用无关。
+     */
+    suspend fun enforceCurfew() {
+        val context = appContext ?: return
+        if (!GuardRuntime.canEnforce) return
+        val policy = ServiceLocator.repository.cachedPolicy()
+        val enabled = policy.bedtimeStart.isNotBlank() && policy.bedtimeEnd.isNotBlank()
+        val current = GuardRuntime.lockState.value
+
+        if (!enabled || !PolicyEvaluator.isBedtime(policy, LocalTime.now())) {
+            // 宵禁结束（或被家长关掉）：把宵禁造成的锁撤掉，别让孩子一直卡在页面上
+            if (current?.reason == BlockReason.BEDTIME) GuardRuntime.clearLock()
+            return
+        }
+
+        val nowMs = System.currentTimeMillis()
+        val foreground = GuardRuntime.foregroundPackage.value
+        val foregroundPass = if (foreground.isNullOrBlank()) 0L else
+            ServiceLocator.repository.passUntil(foreground)
+        val pass = maxOf(foregroundPass, ServiceLocator.repository.passUntil(GLOBAL_PASS))
+        if (pass > nowMs) return
+
+        val target = foreground?.takeIf { it.isNotBlank() && it != context.packageName } ?: GLOBAL_PASS
+        if (current != null && current.pkg == target &&
+            current.reason == BlockReason.BEDTIME && isLockUiVisible()
+        ) {
+            return
+        }
+        GuardRuntime.lock(
+            LockState(
+                pkg = target,
+                label = if (target == GLOBAL_PASS) "整机" else UsageTracker.labelOf(context, target),
+                reason = BlockReason.BEDTIME,
+                remainingMinutes = 0,
+                // 宵禁不给答题入口：这是家长的休息时间决定，不是额度问题
+                canQuiz = false,
+            )
+        )
+        showLockUi(context)
+        Log.i(TAG, "宵禁生效 target=$target bedtime=${policy.bedtimeStart}-${policy.bedtimeEnd}")
+    }
+
     fun reassertLock(context: Context) {
         if (GuardRuntime.lockState.value == null) return
-        if (GuardRuntime.lockVisible.value) return
+        if (isLockUiVisible()) return
         // 息屏时不折腾：系统会拒绝后台启动 Activity，反复尝试只浪费电
         val power = context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
         if (power != null && !power.isInteractive) return
-        launchLockScreen(context)
+        showLockUi(context)
     }
 
-    private fun launchLockScreen(context: Context) {
+    /** 拦截界面是不是真的在屏幕上：系统悬浮层，或者 Activity 版拦截页。 */
+    fun isLockUiVisible(): Boolean = LockOverlay.isShowing || GuardRuntime.lockVisible.value
+
+    /**
+     * 拉起拦截界面。优先用系统悬浮窗：被拦应用自己的启动流程（隐私协议页、引导页）
+     * 会连续弹 Activity，把 Activity 版拦截页顶掉，孩子在那几百毫秒里照样能操作。
+     * 悬浮窗在所有应用之上，盖得住、也点不到后面。
+     */
+    private fun showLockUi(context: Context) {
+        val state = GuardRuntime.lockState.value ?: return
+        if (LockOverlay.show(context, state)) return
+        // 没有悬浮窗权限：退回 Activity 方案，至少拦得住一部分
+        launchLockActivity(context)
+    }
+
+    private fun launchLockActivity(context: Context) {
         // 节流：拦截页被秒划掉时会连续触发，别一秒拉起好几次
         val now = System.currentTimeMillis()
         if (now - lastLockLaunchAt < 800L) return

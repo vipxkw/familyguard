@@ -40,6 +40,8 @@
     <string name="child_remaining">剩余可用</string>
     <string name="child_used_of_limit">%1$d / %2$d 分钟</string>
     <string name="child_no_limit">不限</string>
+    <string name="child_bedtime_now">休息中</string>
+    <string name="child_bedtime_desc">现在是休息时间，明天再玩吧</string>
     <string name="child_used_only">已用 %1$d 分钟</string>
     <string name="child_top_apps">今日应用用量</string>
     <string name="child_no_usage">今天还没有用量记录</string>

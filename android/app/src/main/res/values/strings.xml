@@ -252,6 +252,14 @@
     <string name="child_release_confirm_desc">需要输入家长密码。解除后本机不再拦截任何应用，设备所有者 / 设备管理员身份会一并移除。</string>
     <string name="child_release_pin_label">家长密码</string>
     <string name="child_release_confirm_action">解除</string>
+    <string name="child_released_title">管控已关闭</string>
+    <string name="child_released_desc">本机已解除管控，应用与系统设置都能正常使用。需要重新管控时，点下面按钮重新走一遍配置。</string>
+    <string name="child_resume_action">重新开启管控</string>
+    <string name="child_released_dialog_title">已解除管控</string>
+    <string name="child_released_dialog_desc">管控服务已停止，被冻结的应用已解冻，设备所有者 / 设备管理员身份和卸载保护都已移除。现在可以正常打开系统设置，也可以直接卸载本应用。</string>
+    <string name="child_released_dialog_accessibility">还有一步：请到「设置 &gt; 无障碍」里关闭「家庭守护」，否则这个服务还会留在后台。</string>
+    <string name="child_released_dialog_open_accessibility">去关闭</string>
+    <string name="child_released_dialog_ok">知道了</string>
     <!-- 家长端：应用分组与时间规则编辑 -->
     <string name="parent_apps_user_tab">非系统应用 %1$d</string>
     <string name="parent_apps_system_tab">系统应用 %1$d</string>

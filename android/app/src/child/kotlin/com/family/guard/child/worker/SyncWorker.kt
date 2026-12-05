@@ -10,6 +10,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.family.guard.child.engine.EnforcementState
 import com.family.guard.child.engine.InstalledApps
 import com.family.guard.child.engine.UsageTracker
 import com.family.guard.data.remote.UsageItemDto
@@ -20,6 +21,12 @@ import java.util.concurrent.TimeUnit
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
+        // 已解除管控：不再上报用量和应用清单，也把周期任务停掉，
+        // 否则家长那边已经「退出」，后台还在持续上传手机使用数据。
+        if (EnforcementState.released(applicationContext)) {
+            WorkManager.getInstance(applicationContext).cancelUniqueWork(WORK_NAME)
+            return Result.success()
+        }
         val repository = ServiceLocator.repository
         val items = UsageTracker.topApps(applicationContext, 20)
             .map { UsageItemDto(it.pkg, it.label, it.minutes) }

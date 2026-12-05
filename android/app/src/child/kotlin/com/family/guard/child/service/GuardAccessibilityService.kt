@@ -2,6 +2,7 @@ package com.family.guard.child.service
 
 import android.accessibilityservice.AccessibilityService
 import android.view.accessibility.AccessibilityEvent
+import com.family.guard.child.engine.EnforcementState
 import com.family.guard.child.engine.GuardEnforcer
 import com.family.guard.child.engine.GuardRuntime
 import com.family.guard.di.ServiceLocator
@@ -22,6 +23,10 @@ class GuardAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         GuardRuntime.accessibilityService = this
+        // 解锁控标记要在 init 之前同步读到：解除管控后这个服务可能还挂在系统里，
+        // 但它必须什么都不做，否则「设置打不开、应用卸不掉」的死锁会一直存在。
+        GuardRuntime.setReleased(EnforcementState.released(this))
+        if (GuardRuntime.released.value) return
         GuardEnforcer.init(this)
         // 无障碍服务一开启就立即复核激活状态，不用等下一轮轮询
         GuardEnforcer.refreshActivation(this)
@@ -31,6 +36,9 @@ class GuardAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        // 只有真正在管控时才动作。未激活 / 引导未完成 / 已解除管控时，
+        // 连「退出卸载页」这种小动作也不能做，否则用户既关不掉也卸不掉。
+        if (!GuardRuntime.canEnforce) return
         val pkg = event.packageName?.toString() ?: return
         if (pkg == packageName) return
 

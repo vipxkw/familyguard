@@ -52,6 +52,17 @@ object GuardRuntime {
     private val _selectedMode = MutableStateFlow<GuardMode?>(null)
     val selectedMode: StateFlow<GuardMode?> = _selectedMode
 
+    /**
+     * 家长是否已经解除管控。一旦为 true，所有拦截动作立刻停摆，
+     * 且常驻服务 / 开机广播都不会再把管控拉起来。
+     */
+    private val _released = MutableStateFlow(false)
+    val released: StateFlow<Boolean> = _released
+
+    fun setReleased(value: Boolean) {
+        _released.value = value
+    }
+
     fun setActivated(active: Boolean) {
         _activated.value = active
     }
@@ -64,9 +75,13 @@ object GuardRuntime {
         _selectedMode.value = mode
     }
 
-    /** 只有「已完成引导 + 所选模式已激活」才真正拦截。 */
+    /**
+     * 只有「已完成引导 + 所选模式已激活 + 没有解除管控」才真正拦截。
+     * released 这一项是硬闸门：家长点了退出，哪怕无障碍还开着、设备所有者还没清干净，
+     * 也必须立刻停止拦截，否则手机上会出现「关不掉、也卸载不掉」的死锁。
+     */
     val canEnforce: Boolean
-        get() = _activated.value && _onboarded.value
+        get() = _activated.value && _onboarded.value && !_released.value
 
     fun setForeground(pkg: String?) {
         _foregroundPackage.value = pkg

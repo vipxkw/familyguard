@@ -294,19 +294,37 @@ fun SetupScreen(
                 }
 
                 item(key = "release") {
-                    SectionCard(title = stringResource(R.string.child_release_title)) {
+                    val released = current.permissions.released
+                    SectionCard(
+                        title = stringResource(
+                            if (released) R.string.child_released_title else R.string.child_release_title
+                        )
+                    ) {
                         Column {
                             Text(
-                                text = stringResource(R.string.child_release_desc),
+                                text = stringResource(
+                                    if (released) R.string.child_released_desc else R.string.child_release_desc
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Spacer(Modifier.height(12.dp))
                             IosSecondaryButton(
-                                onClick = { showReleaseDialog = true },
+                                onClick = {
+                                    if (released) {
+                                        viewModel.resumeControl()
+                                    } else {
+                                        showReleaseDialog = true
+                                    }
+                                },
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Text(stringResource(R.string.child_release_action))
+                                Text(
+                                    stringResource(
+                                        if (released) R.string.child_resume_action
+                                        else R.string.child_release_action
+                                    )
+                                )
                             }
                         }
                     }
@@ -324,6 +342,15 @@ fun SetupScreen(
                     onResult(error)
                 }
             },
+        )
+    }
+
+    val releaseResult by viewModel.releaseResult.collectAsStateWithLifecycle()
+    releaseResult?.let { result ->
+        ReleasedDialog(
+            accessibilityStillOn = result.accessibilityStillOn,
+            onOpenAccessibility = { PermissionChecker.openAccessibility(context) },
+            onDismiss = viewModel::dismissReleaseResult,
         )
     }
 
@@ -377,6 +404,59 @@ private fun ModeOption(
             )
         }
     }
+}
+
+@Composable
+private fun ReleasedDialog(
+    accessibilityStillOn: Boolean,
+    onOpenAccessibility: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.child_released_dialog_title)) },
+        text = {
+            Column {
+                Text(
+                    text = stringResource(R.string.child_released_dialog_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (accessibilityStillOn) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = stringResource(R.string.child_released_dialog_accessibility),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            if (accessibilityStillOn) {
+                TextButton(
+                    onClick = {
+                        onDismiss()
+                        onOpenAccessibility()
+                    },
+                ) {
+                    Text(stringResource(R.string.child_released_dialog_open_accessibility))
+                }
+            } else {
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.child_released_dialog_ok))
+                }
+            }
+        },
+        dismissButton = if (accessibilityStillOn) {
+            {
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.child_released_dialog_ok))
+                }
+            }
+        } else {
+            null
+        },
+    )
 }
 
 @Composable

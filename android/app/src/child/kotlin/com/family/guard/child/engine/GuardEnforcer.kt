@@ -1,10 +1,13 @@
 package com.family.guard.child.engine
 
+import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import com.family.guard.MainActivity
 import com.family.guard.child.admin.GuardAdminReceiver
+import com.family.guard.child.service.CommandSocket
+import com.family.guard.child.service.GuardService
 import com.family.guard.domain.PolicyEvaluator
 import com.family.guard.domain.model.BlockReason
 import com.family.guard.domain.model.Decision
@@ -30,9 +33,15 @@ object GuardEnforcer {
     private var blockedLastHour = mutableMapOf<String, Long>()
 
     fun init(context: Context) {
-        if (appContext != null) return
         val app = context.applicationContext
         appContext = app
+        // 解除管控是硬闸门：先同步读标记，已解除就绝不创建执行器、绝不申请系统限制
+        GuardRuntime.setReleased(EnforcementState.released(app))
+        if (GuardRuntime.released.value) {
+            GuardRuntime.setActivated(false)
+            return
+        }
+        if (engine != null) return
         val created = EngineFactory.create(app)
         engine = created
         GuardRuntime.setMode(created.mode)
@@ -96,6 +105,8 @@ object GuardEnforcer {
      * 无障碍模式要求无障碍服务已开启，DeviceOwner 要求已成为设备所有者，Root 要求 su 可用。
      */
     fun isActivated(context: Context): Boolean {
+        // 已解除管控就直接算未激活，别让「无障碍还开着」「root 还记着」把它判成在管
+        if (EnforcementState.released(context)) return false
         // 先看家长选的模式是否已达成
         val selected = GuardRuntime.selectedMode.value
         if (selected != null && modeReady(context, selected)) return true
@@ -119,6 +130,7 @@ object GuardEnforcer {
      * 从已激活掉回未激活时，顺手放开被冻结的应用和锁屏，避免孩子手机被卡死。
      */
     fun refreshActivation(context: Context): Boolean {
+        GuardRuntime.setReleased(EnforcementState.released(context))
         val active = isActivated(context)
         val changed = GuardRuntime.activated.value != active
         GuardRuntime.setActivated(active)
@@ -198,8 +210,9 @@ object GuardEnforcer {
      * 与孩子点了哪个图标无关。
      */
     suspend fun reconcileSuspensions() {
-        val current = engine as? DeviceOwnerEngine ?: return
-        val self = appContext?.packageName ?: return
+        if (GuardRuntime.released.value) return
+        val context = appContext ?: return
+        val self = context.packageName
         val policy = ServiceLocator.repository.cachedPolicy()
         val store = ServiceLocator.policyStore
 
@@ -207,13 +220,20 @@ object GuardEnforcer {
             .filter { it.isNotBlank() && it != self }
             .toSet()
         val known = runCatching { store.suspendedPackages() }.getOrDefault(emptySet())
+        val current = engine ?: return
 
-        for (pkg in target) {
-            if (!current.isSuspended(pkg)) current.blockApp(pkg)
+        when (current) {
+            // DO 引擎能直接问系统「这个包现在是不是被我挂了」，不必依赖本地记录
+            is DeviceOwnerEngine -> for (pkg in target) {
+                if (!current.isSuspended(pkg)) current.blockApp(pkg)
+            }
+            // Root 没有查询接口，只对「新进入锁定列表」的包动手，避免每 30 秒重放一遍命令
+            is RootEngine -> for (pkg in target - known) current.blockApp(pkg)
+            else -> return
         }
         // 只恢复「我们自己暂停过、现在不在锁定列表里」的应用，避免误伤别的应用
         for (pkg in known - target) {
-            if (current.isSuspended(pkg)) current.unblockApp(pkg)
+            current.unblockApp(pkg)
         }
         if (known != target) {
             runCatching { store.saveSuspended(target) }
@@ -240,12 +260,118 @@ object GuardEnforcer {
         }
     }
 
+    /**
+     * 全部解锁（家长在控制台点「解锁」、答题/密码放行）。
+     * 除了内存里记着的，还要把**上次进程**暂停过的应用一起恢复——
+     * 否则进程重启后内存集合是空的，被冻结的应用就永远解不开了。
+     */
     fun releaseAll() {
         val current = GuardRuntime.lockState.value
         GuardRuntime.clearLock()
         suspended.toList().forEach { releasePackage(it) }
         if (current != null && current.pkg != "*" && current.pkg.isNotBlank()) {
             releasePackage(current.pkg)
+        }
+        ChildScope.scope.launch { runCatching { restoreSuspendedFromStore() } }
+    }
+
+    private suspend fun restoreSuspendedFromStore() {
+        val context = appContext ?: return
+        val known = runCatching { ServiceLocator.policyStore.suspendedPackages() }.getOrDefault(emptySet())
+        if (known.isEmpty()) return
+        val current = engine ?: EngineFactory.create(context)
+        known.forEach { current.unblockApp(it) }
+        suspended.removeAll(known)
+        runCatching { ServiceLocator.policyStore.saveSuspended(emptySet()) }
+    }
+
+    data class ReleaseReport(
+        /** 无障碍服务是否还没关掉（没有 root 就关不了，需要用户手动关）。 */
+        val accessibilityStillOn: Boolean,
+    )
+
+    /**
+     * 解除管控：把手机恢复成「没装过管控」的状态。
+     *
+     * 顺序是有讲究的：
+     * 1. 先落「已解除」标记 —— 关掉一切会重新施加限制的入口（常驻服务、开机广播、无障碍回调）。
+     * 2. 再撤系统限制 —— 必须在还是设备所有者 / 还有 root 的时候做，清完 DO 就没权限了。
+     * 3. 最后才退出设备所有者、清掉本地记录。
+     *
+     * 撤不干净的后果很具体：系统「设置」被挂起 → 打不开设置；卸载保护没撤 → 卸不掉应用；
+     * 应用被 pm disable-user 掉 → 桌面上再也找不到。所以这里逐项撤，宁多重置不可漏。
+     */
+    suspend fun releaseEverything(context: Context): ReleaseReport {
+        val app = context.applicationContext
+        appContext = app
+
+        // 1) 关门
+        EnforcementState.setReleased(app, true)
+        GuardRuntime.setReleased(true)
+        GuardRuntime.setSelectedMode(null)
+        GuardRuntime.setActivated(false)
+        GuardRuntime.clearLock()
+        GuardService.stop(app)
+        CommandSocket.close()
+
+        // 2) 撤系统限制（还持有权限时）
+        val report = runCatching {
+            val target = mutableSetOf<String>()
+            target += runCatching { ServiceLocator.policyStore.suspendedPackages() }.getOrDefault(emptySet())
+            val policy = runCatching { ServiceLocator.repository.cachedPolicy() }.getOrNull()
+            if (policy != null) {
+                target += policy.rules.filter { it.locked }.map { it.pkg }
+                target += policy.blockedPackages
+            }
+            target.remove(app.packageName)
+            val active = EngineFactory.create(app)
+            runCatching { active.restoreSystemState(target.filter { it.isNotBlank() }.toSet()) }
+            // 家长可能中途换过模式：root 那边留下的「禁止安装」开关也要一起复位，
+            // 否则手机装不了任何非市场应用，看起来像「还是被管着」。
+            if (RootShell.cachedAvailable()) {
+                runCatching { RootEngine().restoreSystemState(target.filter { it.isNotBlank() }.toSet()) }
+            }
+            val accessibilityOn = PermissionChecker.isAccessibilityEnabled(app)
+            if (accessibilityOn && RootShell.cachedAvailable()) {
+                disableOwnAccessibility()
+            }
+            ReleaseReport(accessibilityStillOn = PermissionChecker.isAccessibilityEnabled(app))
+        }.getOrElse { ReleaseReport(accessibilityStillOn = PermissionChecker.isAccessibilityEnabled(app)) }
+
+        // 3) 退出设备所有者 / 设备管理员
+        val dpm = app.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
+        val admin = ComponentName(app, GuardAdminReceiver::class.java)
+        if (dpm != null) {
+            runCatching { dpm.setUninstallBlocked(admin, app.packageName, false) }
+            if (runCatching { dpm.isDeviceOwnerApp(app.packageName) }.getOrDefault(false)) {
+                runCatching { dpm.clearDeviceOwnerApp(app.packageName) }
+            }
+            runCatching { if (dpm.isAdminActive(admin)) dpm.removeActiveAdmin(admin) }
+        }
+
+        // 4) 清本地残留
+        suspended.clear()
+        engine = null
+        RootShell.setCached(false)
+        runCatching { ServiceLocator.policyStore.saveSuspended(emptySet()) }
+        runCatching { ServiceLocator.policyStore.saveRootGranted(false) }
+        return report
+    }
+
+    /** 用 root 把本应用从「已启用的无障碍服务」列表里摘掉，免得它继续驻留后台。 */
+    private fun disableOwnAccessibility() {
+        val context = appContext ?: return
+        val self = ComponentName(context, com.family.guard.child.service.GuardAccessibilityService::class.java)
+            .flattenToString()
+        val raw = RootShell.run("settings get secure enabled_accessibility_services").trim()
+        if (raw.isBlank() || raw == "null") return
+        val remain = raw.split(':').filter { it.isNotBlank() && !it.equals(self, ignoreCase = true) }
+        if (remain.isEmpty()) {
+            // 列表里本来就只有我们，直接删掉这一项，别留个字符串 "null" 在系统里
+            RootShell.exec("settings delete secure enabled_accessibility_services")
+            RootShell.exec("settings put secure accessibility_enabled 0")
+        } else {
+            RootShell.exec("settings put secure enabled_accessibility_services ${remain.joinToString(":")}")
         }
     }
 

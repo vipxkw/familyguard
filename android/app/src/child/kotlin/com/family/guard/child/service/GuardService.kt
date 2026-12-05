@@ -15,6 +15,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.family.guard.MainActivity
 import com.family.guard.R
+import com.family.guard.child.engine.EnforcementState
 import com.family.guard.child.engine.GuardEnforcer
 import com.family.guard.child.engine.GuardRuntime
 import com.family.guard.child.engine.PermissionChecker
@@ -53,6 +54,14 @@ class GuardService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        // 已经解除管控：不再进入管控循环，也别赖在前台通知里
+        if (EnforcementState.released(this)) {
+            GuardRuntime.setReleased(true)
+            createChannel()
+            startForegroundCompat()
+            stopSelf()
+            return
+        }
         GuardEnforcer.init(this)
         createChannel()
         startForegroundCompat()
@@ -61,6 +70,10 @@ class GuardService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (EnforcementState.released(this)) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         return START_STICKY
     }
 
@@ -82,6 +95,13 @@ class GuardService : Service() {
 
     private suspend fun tick() {
         val now = System.currentTimeMillis()
+
+        // 兜底：任何路径下发现已解除管控，立刻停手
+        if (EnforcementState.released(this)) {
+            GuardRuntime.setReleased(true)
+            stopSelf()
+            return
+        }
 
         // 权限和引导状态可能随时变化：未就绪时每轮复核，就绪后每 10 秒复核一次
         if (now - lastActivationCheckAt > 10_000L || !GuardRuntime.canEnforce) {
@@ -132,6 +152,7 @@ class GuardService : Service() {
      * 未完成引导时一定不拦截，否则家长去系统设置授权时会被自己的拦截页挡住。
      */
     private suspend fun refreshGates() {
+        GuardRuntime.setReleased(EnforcementState.released(this))
         runCatching {
             GuardRuntime.setOnboarded(ServiceLocator.policyStore.profile().onboarded)
         }
@@ -308,6 +329,8 @@ class GuardService : Service() {
         private const val NOTIFICATION_ID = 1001
 
         fun start(context: Context) {
+            // 家长点过「解除管控」就不再拉起常驻服务，否则刚退出又被拉回来
+            if (EnforcementState.released(context)) return
             val intent = Intent(context, GuardService::class.java)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)

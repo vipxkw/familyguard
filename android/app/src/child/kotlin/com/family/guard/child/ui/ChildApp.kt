@@ -13,6 +13,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.family.guard.child.engine.EnforcementState
 import com.family.guard.child.engine.GuardEnforcer
 import com.family.guard.child.engine.GuardRuntime
 import com.family.guard.child.engine.UsageTracker
@@ -34,7 +35,10 @@ fun ChildApp(launchedFromLock: Boolean = false) {
     var startRoute by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
-        com.family.guard.child.worker.SyncWorker.enqueue(context)
+        // 解除管控后不再安排后台上报任务
+        if (!EnforcementState.released(context)) {
+            com.family.guard.child.worker.SyncWorker.enqueue(context)
+        }
         // 未完成设置向导或未配对时，强制先走引导（需要联网上报年龄/年级）
         val profile = ServiceLocator.policyStore.profile()
         val paired = ServiceLocator.repository.deviceToken() != null
@@ -80,6 +84,9 @@ fun ChildApp(launchedFromLock: Boolean = false) {
             PairScreen(
                 onBack = { navController.popBackStack() },
                 onPaired = {
+                    // 重新配对就是重新开始管控，先摘掉「已解除」标记
+                    EnforcementState.setReleased(context, false)
+                    GuardRuntime.setReleased(false)
                     scope.launch { GuardEnforcer.releaseAll() }
                     navController.popBackStack()
                 },

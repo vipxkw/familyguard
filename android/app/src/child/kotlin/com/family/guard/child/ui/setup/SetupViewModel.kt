@@ -1,16 +1,13 @@
 package com.family.guard.child.ui.setup
 
 import android.app.Application
-import android.app.admin.DevicePolicyManager
-import android.content.ComponentName
-import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.family.guard.R
-import com.family.guard.child.admin.GuardAdminReceiver
+import com.family.guard.child.engine.EnforcementState
 import com.family.guard.child.engine.GuardEnforcer
 import com.family.guard.child.engine.GuardRuntime
 import com.family.guard.child.engine.PermissionChecker
@@ -37,7 +34,12 @@ data class PermissionState(
     val suPresent: Boolean = false,
     val modeLabel: String = "",
     val selectedMode: GuardMode? = null,
+    /** 家长是否已经解除管控：界面据此显示「已关闭」，而不是装作还在正常管控。 */
+    val released: Boolean = false,
 )
+
+/** 解除管控后的结果，用来告诉用户还有哪一步需要手动做。 */
+data class ReleaseResult(val accessibilityStillOn: Boolean)
 
 sealed interface SetupUiState {
     data object Loading : SetupUiState
@@ -51,14 +53,24 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
     private val _state = MutableStateFlow<SetupUiState>(SetupUiState.Loading)
     val state: StateFlow<SetupUiState> = _state
 
+    /** 解除管控完成后的提示，null 表示没有待展示的结果。 */
+    private val _releaseResult = MutableStateFlow<ReleaseResult?>(null)
+    val releaseResult: StateFlow<ReleaseResult?> = _releaseResult
+
     init {
         refresh()
+    }
+
+    fun dismissReleaseResult() {
+        _releaseResult.value = null
     }
 
     fun refresh() {
         viewModelScope.launch {
             runCatching {
                 val context = getApplication<Application>()
+                val released = EnforcementState.released(context)
+                GuardRuntime.setReleased(released)
                 val saved = runCatching { ServiceLocator.policyStore.guardMode() }.getOrNull().orEmpty()
                 val selected = runCatching { GuardMode.valueOf(saved) }.getOrNull()
                 GuardRuntime.setSelectedMode(selected)
@@ -79,6 +91,7 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
                     suPresent = withContext(Dispatchers.IO) { RootShell.hasSuBinary() },
                     modeLabel = GuardRuntime.mode.value.name,
                     selectedMode = selected,
+                    released = released,
                 )
             }.onSuccess { permissions ->
                 _state.value = if (permissions.modeLabel.isBlank()) {
@@ -95,9 +108,14 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
     /** 家长选定模式后立即落盘，页面按这个模式决定要展示哪些权限。 */
     fun selectMode(mode: GuardMode) {
         viewModelScope.launch {
+            val context = getApplication<Application>()
+            // 选模式 = 重新开始管控，先把「已解除」的标记摘掉，否则永远激活不了
+            runCatching { EnforcementState.setReleased(context, false) }
+            GuardRuntime.setReleased(false)
             runCatching { ServiceLocator.policyStore.saveGuardMode(mode.name) }
             GuardRuntime.setSelectedMode(mode)
-            GuardEnforcer.refreshActivation(getApplication())
+            GuardEnforcer.refreshEngine()
+            GuardEnforcer.refreshActivation(context)
             refresh()
         }
     }
@@ -118,10 +136,16 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
     /** 由家长在确认框里点「确定」后，先申请 root，拿到权限再执行 dpm set-device-owner。 */
     fun activateDeviceOwner(onDone: (Boolean) -> Unit) {
         val context = getApplication<Application>()
+        // 重新激活前先摘掉「已解除」，并保存当前模式，否则服务起来还会被闸门挡住
+        runCatching { EnforcementState.setReleased(context, false) }
+        GuardRuntime.setReleased(false)
+        viewModelScope.launch { runCatching { ServiceLocator.policyStore.saveGuardMode(GuardMode.DEVICE_OWNER.name) } }
         GuardEnforcer.activateDeviceOwnerWithRoot(context) { ok, message ->
             if (!ok) {
                 val text = if (message == "NO_ROOT") R.string.root_denied else R.string.owner_activate_failed
                 android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_LONG).show()
+            } else {
+                runCatching { GuardService.start(context) }
             }
             refresh()
             onDone(ok)
@@ -129,8 +153,12 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * 解除管控：先放开内置的卸载保护，再清设备所有者 / 设备管理员，最后停掉常驻服务。
+     * 解除管控：把系统恢复成「没装过管控」的状态，然后才允许卸载。
      * 密码校验与服务端一致：sha256(salt + "|" + pin)。
+     *
+     * 这里刻意不自己拼 dpm 调用，全部交给 [GuardEnforcer.releaseEverything]：
+     * 撤限制的顺序错了（先退设备所有者、再想撤限制）就会因为没权限而半途而废，
+     * 结果就是「设置打不开、应用卸不掉」。
      */
     fun releaseControl(pin: String, onDone: (String?) -> Unit) {
         viewModelScope.launch {
@@ -140,22 +168,26 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
                 onDone("家长密码不正确")
                 return@launch
             }
-            val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
-            val admin = ComponentName(context, GuardAdminReceiver::class.java)
-            runCatching { dpm?.setUninstallBlocked(admin, context.packageName, false) }
-            val isOwner = dpm != null &&
-                runCatching { dpm.isDeviceOwnerApp(context.packageName) }.getOrDefault(false)
-            if (isOwner) {
-                runCatching { dpm?.clearDeviceOwnerApp(context.packageName) }
-            }
-            runCatching {
-                if (dpm != null && dpm.isAdminActive(admin)) dpm.removeActiveAdmin(admin)
-            }
-            GuardService.stop(context)
-            GuardRuntime.clearLock()
-            runCatching { GuardEnforcer.releaseAll() }
-            GuardRuntime.setActivated(false)
+            val report = withContext(Dispatchers.IO) { GuardEnforcer.releaseEverything(context) }
+            _releaseResult.value = ReleaseResult(report.accessibilityStillOn)
+            refresh()
             onDone(null)
+        }
+    }
+
+    /**
+     * 从「已解除管控」恢复到可被管控：只把闸门重新打开，不替家长重新授权。
+     * 授权仍然要走引导里的确认步骤。
+     */
+    fun resumeControl() {
+        viewModelScope.launch {
+            val context = getApplication<Application>()
+            runCatching { EnforcementState.setReleased(context, false) }
+            GuardRuntime.setReleased(false)
+            GuardEnforcer.refreshEngine()
+            GuardEnforcer.refreshActivation(context)
+            GuardService.start(context)
+            refresh()
         }
     }
 

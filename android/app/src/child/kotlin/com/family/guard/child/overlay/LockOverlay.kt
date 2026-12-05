@@ -170,61 +170,61 @@ object LockOverlay {
         val column = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(context, 28), dp(context, 32), dp(context, 28), dp(context, 32))
+            setPadding(dp(context, 22), dp(context, 20), dp(context, 22), dp(context, 20))
         }
 
         // 锁图标
         val icon = TextView(context).apply {
             text = "\uD83D\uDD12"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 30f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
             gravity = Gravity.CENTER
-            setBackground(roundRect(dp(context, 32).toFloat(), dp(context, 76), tint(brand, 0.12f), 0f, 0))
-            layoutParams = LinearLayout.LayoutParams(dp(context, 76), dp(context, 76))
+            setBackground(roundRect(dp(context, 30).toFloat(), dp(context, 60), tint(brand, 0.12f), 0f, 0))
+            layoutParams = LinearLayout.LayoutParams(dp(context, 60), dp(context, 60))
         }
         column.addView(icon)
 
         val title = TextView(context).apply {
             text = context.getString(R.string.child_lock_title)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f)
             setTextColor(fg)
             gravity = Gravity.CENTER
-            setPadding(0, dp(context, 20), 0, 0)
+            setPadding(0, dp(context, 10), 0, 0)
         }
         column.addView(title)
 
         val reason = TextView(context).apply {
             text = reasonText(context, state.reason)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setTextColor(subtle)
             gravity = Gravity.CENTER
-            setPadding(0, dp(context, 8), 0, 0)
+            setPadding(0, dp(context, 4), 0, 0)
         }
         column.addView(reason)
 
         val appText = TextView(context).apply {
             text = context.getString(R.string.child_lock_app, state.label)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             setTextColor(subtle)
             gravity = Gravity.CENTER
-            setPadding(0, dp(context, 6), 0, 0)
+            setPadding(0, dp(context, 2), 0, 0)
         }
         column.addView(appText)
 
         val remaining = TextView(context).apply {
             text = remainingLine(context, state)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             setTextColor(brand)
             gravity = Gravity.CENTER
-            setPadding(0, dp(context, 10), 0, 0)
+            setPadding(0, dp(context, 6), 0, 0)
         }
         column.addView(remaining)
 
         val pinLabel = TextView(context).apply {
             text = context.getString(R.string.lock_pin_label)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             setTextColor(subtle)
             gravity = Gravity.CENTER
-            setPadding(0, dp(context, 22), 0, dp(context, 8))
+            setPadding(0, dp(context, 12), 0, dp(context, 6))
         }
         column.addView(pinLabel)
 
@@ -234,16 +234,16 @@ object LockOverlay {
 
         val display = TextView(context).apply {
             text = ""
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
             setTextColor(fg)
-            letterSpacing = 0.35f
+            letterSpacing = 0.3f
             gravity = Gravity.CENTER
-            setBackground(roundRect(dp(context, 14).toFloat(), 0, fill, dp(context, 1).toFloat(), border))
-            setPadding(dp(context, 16), dp(context, 16), dp(context, 16), dp(context, 16))
+            setBackground(roundRect(dp(context, 12).toFloat(), 0, fill, dp(context, 1).toFloat(), border))
+            setPadding(dp(context, 12), dp(context, 12), dp(context, 12), dp(context, 12))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(context, 56),
-            ).apply { topMargin = dp(context, 4) }
+                dp(context, 46),
+            ).apply { topMargin = dp(context, 2) }
         }
         column.addView(display)
 
@@ -267,7 +267,7 @@ object LockOverlay {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(context, 10) }
+            ).apply { topMargin = dp(context, 8) }
         }
         fun keyRow(keys: List<Pair<String, () -> Unit>>) {
             val row = LinearLayout(context).apply {
@@ -281,11 +281,11 @@ object LockOverlay {
                 val b = Button(context).apply {
                     text = label
                     isAllCaps = false
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
                     setTextColor(fg)
                     setBackground(roundRect(dp(context, 12).toFloat(), 0, fill, 0f, 0))
-                    layoutParams = LinearLayout.LayoutParams(0, dp(context, 52), 1f).apply {
-                        setMargins(dp(context, 4), dp(context, 4), dp(context, 4), dp(context, 4))
+                    layoutParams = LinearLayout.LayoutParams(0, dp(context, 44), 1f).apply {
+                        setMargins(dp(context, 3), dp(context, 3), dp(context, 3), dp(context, 3))
                     }
                     setOnClickListener { action() }
                 }
@@ -305,10 +305,10 @@ object LockOverlay {
 
         val error = TextView(context).apply {
             text = ""
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             setTextColor(Color.parseColor(if (dark) "#F87171" else "#DC2626"))
             gravity = Gravity.CENTER
-            setPadding(0, dp(context, 6), 0, 0)
+            setPadding(0, dp(context, 4), 0, 0)
         }
         errorText = error
         column.addView(error)
@@ -321,8 +321,8 @@ object LockOverlay {
             setBackground(roundRect(dp(context, 14).toFloat(), 0, brand, 0f, 0))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(context, 52),
-            ).apply { topMargin = dp(context, 18) }
+                dp(context, 46),
+            ).apply { topMargin = dp(context, 12) }
             setOnClickListener { submitPin(context, state) }
         }
         column.addView(confirm)
@@ -335,8 +335,8 @@ object LockOverlay {
             setBackground(roundRect(dp(context, 14).toFloat(), 0, fill, 0f, 0))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(context, 52),
-            ).apply { topMargin = dp(context, 12) }
+                dp(context, 44),
+            ).apply { topMargin = dp(context, 8) }
             setOnClickListener {
                 GuardRuntime.clearLock()
                 hide()
@@ -355,8 +355,8 @@ object LockOverlay {
                 setBackground(roundRect(dp(context, 14).toFloat(), 0, Color.parseColor(if (dark) "#FBBF24" else "#F59E0B"), 0f, 0))
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
-                    dp(context, 52),
-                ).apply { topMargin = dp(context, 12) }
+                    dp(context, 44),
+                ).apply { topMargin = dp(context, 8) }
                 setOnClickListener { openQuiz(context) }
             }
             column.addView(quiz)
@@ -364,10 +364,10 @@ object LockOverlay {
 
         val hint = TextView(context).apply {
             text = context.getString(R.string.lock_pin_hint, 5)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             setTextColor(subtle)
             gravity = Gravity.CENTER
-            setPadding(0, dp(context, 16), 0, 0)
+            setPadding(0, dp(context, 10), 0, 0)
         }
         column.addView(hint)
 

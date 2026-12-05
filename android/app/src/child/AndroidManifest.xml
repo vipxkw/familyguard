@@ -43,6 +43,13 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name="com.family.guard.child.ui.gate.LockGateActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.FamilyGuard"
+            android:excludeFromRecents="true" />
+
         <activity-alias
             android:name=".LauncherEntry"
             android:enabled="true"

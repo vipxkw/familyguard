@@ -148,7 +148,7 @@ object LockOverlay {
         }
     }
 
-    private fun build(context: Context, state: LockState): View {
+    internal fun build(context: Context, state: LockState): View {
         val dark = (context.resources.configuration.uiMode and
             Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         val bg = if (dark) Color.parseColor("#0B1215") else Color.parseColor("#F6F8F8")

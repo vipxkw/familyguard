@@ -722,8 +722,33 @@ object GuardEnforcer {
      */
     private fun showLockUi(context: Context) {
         val state = GuardRuntime.lockState.value ?: return
+        // 先试 Activity：它能打断 MIUI 的启动动画（悬浮窗盖不住动画层）。
+        // 起不来（被系统拒绝后台启动）时，350ms 后回退到悬浮窗。
+        val throttled = System.currentTimeMillis() - lastLockLaunchAt < 800L
+        if (!throttled) {
+            lastLockLaunchAt = System.currentTimeMillis()
+            val started = runCatching {
+                val intent = Intent(context, com.family.guard.child.ui.gate.LockGateActivity::class.java).apply {
+                    addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP,
+                    )
+                }
+                context.startActivity(intent)
+            }.isSuccess
+            if (started) {
+                ChildScope.scope.launch {
+                    kotlinx.coroutines.delay(350)
+                    if (!GuardRuntime.lockVisible.value) {
+                        // Activity 没起来：退回悬浮窗
+                        LockOverlay.show(context, state)
+                    }
+                }
+                return
+            }
+        }
         if (LockOverlay.show(context, state)) return
-        // 没有悬浮窗权限：退回 Activity 方案，至少拦得住一部分
         launchLockActivity(context)
     }
 

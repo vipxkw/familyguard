@@ -100,7 +100,9 @@ object UsageTracker {
     fun currentForeground(context: Context): String? {
         val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val end = System.currentTimeMillis()
-        val events = usm.queryEvents(end - 60_000L, end)
+        // 窗口取 5 分钟而不是 60 秒：孩子在一个应用里连续玩超过 1 分钟就没有新事件了，
+        // 窗口太短会一直返回 null，调用方就再也不知道当前在前台的是谁——也就拦不住。
+        val events = usm.queryEvents(end - 5 * 60_000L, end)
         val event = UsageEvents.Event()
         var lastPackage: String? = null
         var lastTime = 0L

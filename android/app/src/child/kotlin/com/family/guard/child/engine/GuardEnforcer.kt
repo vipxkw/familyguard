@@ -46,6 +46,9 @@ object GuardEnforcer {
         engine = created
         GuardRuntime.setMode(created.mode)
         refreshActivation(app)
+        // 上一轮进程若在「临时冻结」状态里退出，这里先把它们放出来，
+        // 再交给守护循环按最新策略重新判定。
+        ChildScope.scope.launch { runCatching { clearStaleLockSuspensions() } }
         if (created is DeviceOwnerEngine) {
             created.protectFromUninstall(app.packageName, true)
             created.restrictUnknownSources(true)
@@ -166,7 +169,7 @@ object GuardEnforcer {
         )
     }
 
-    suspend fun handleForeground(pkg: String) {
+    suspend fun handleForeground(pkg: String, isNewForeground: Boolean = true) {
         val context = appContext ?: return
         // 未激活、或引导还没走完时只记录前台应用，不拦截、不弹拦截页
         if (!GuardRuntime.canEnforce) {
@@ -186,8 +189,18 @@ object GuardEnforcer {
             return
         }
         val mode = engine?.mode ?: GuardMode.ACCESSIBILITY
-        if (mode != GuardMode.ACCESSIBILITY) {
+        // 系统设置 / 安装器**不冻结**：把设置挂起会把整个设置界面变成「点不开」，
+        // 一旦进程被杀或漏了恢复，用户就再也进不了设置（这个问题刚修过一次）。
+        // 拦截页已经把操作挡住了，走密码放行即可。
+        val guardedSystem = PolicyEvaluator.isGuardedSystem(pkg)
+        if (mode != GuardMode.ACCESSIBILITY && !guardedSystem) {
             suspendPackage(pkg)
+        }
+        // 已经为同一个应用、同一个原因弹过拦截页：只补系统级冻结，不要每 5 秒把拦截页
+        // 重新顶到前台（否则家长看到的就是「一直让我输密码」）。
+        val current = GuardRuntime.lockState.value
+        if (!isNewForeground && current != null && current.pkg == pkg && current.reason == decision.reason) {
+            return
         }
         GuardRuntime.lock(
             LockState(
@@ -283,12 +296,14 @@ object GuardEnforcer {
 
     private suspend fun restoreSuspendedFromStore() {
         val context = appContext ?: return
-        val known = runCatching { ServiceLocator.policyStore.suspendedPackages() }.getOrDefault(emptySet())
+        val known = runCatching { ServiceLocator.policyStore.suspendedPackages() }.getOrDefault(emptySet()) +
+            runCatching { ServiceLocator.policyStore.lockSuspendedPackages() }.getOrDefault(emptySet())
         if (known.isEmpty()) return
         val current = engine ?: EngineFactory.create(context)
-        known.forEach { current.unblockApp(it) }
+        known.forEach { if (it != context.packageName) current.unblockApp(it) }
         suspended.removeAll(known)
         runCatching { ServiceLocator.policyStore.saveSuspended(emptySet()) }
+        runCatching { ServiceLocator.policyStore.saveLockSuspended(emptySet()) }
     }
 
     data class ReleaseReport(
@@ -324,6 +339,7 @@ object GuardEnforcer {
         val report = runCatching {
             val target = mutableSetOf<String>()
             target += runCatching { ServiceLocator.policyStore.suspendedPackages() }.getOrDefault(emptySet())
+            target += runCatching { ServiceLocator.policyStore.lockSuspendedPackages() }.getOrDefault(emptySet())
             val policy = runCatching { ServiceLocator.repository.cachedPolicy() }.getOrNull()
             if (policy != null) {
                 target += policy.rules.filter { it.locked }.map { it.pkg }
@@ -360,6 +376,7 @@ object GuardEnforcer {
         engine = null
         RootShell.setCached(false)
         runCatching { ServiceLocator.policyStore.saveSuspended(emptySet()) }
+        runCatching { ServiceLocator.policyStore.saveLockSuspended(emptySet()) }
         runCatching { ServiceLocator.policyStore.saveRootGranted(false) }
         return report
     }
@@ -386,6 +403,7 @@ object GuardEnforcer {
         if (pkg.isBlank() || pkg == "*") return
         if (suspended.add(pkg)) {
             engine?.blockApp(pkg)
+            persistLockSuspended()
         }
     }
 
@@ -394,7 +412,34 @@ object GuardEnforcer {
         if (pkg.isBlank() || pkg == "*") return
         if (suspended.remove(pkg)) {
             engine?.unblockApp(pkg)
+            persistLockSuspended()
         }
+    }
+
+    /** 把「临时冻结」的清单落盘，供进程重启后解冻。 */
+    private fun persistLockSuspended() {
+        val snapshot = suspended.toSet()
+        ChildScope.scope.launch {
+            runCatching { ServiceLocator.policyStore.saveLockSuspended(snapshot) }
+        }
+    }
+
+    /**
+     * 进程重启后的清理：上一轮临时冻结的应用现在可能还挂在系统里。
+     * 先全部解冻，交给守护循环按最新策略重新判定——宁可多解一次，也不要留下「应用点不开」。
+     */
+    suspend fun clearStaleLockSuspensions() {
+        val context = appContext ?: return
+        val stale = runCatching { ServiceLocator.policyStore.lockSuspendedPackages() }
+            .getOrDefault(emptySet())
+        if (stale.isEmpty()) return
+        val current = engine ?: EngineFactory.create(context)
+        for (pkg in stale) {
+            if (pkg.isBlank() || pkg == context.packageName) continue
+            current.unblockApp(pkg)
+        }
+        suspended.removeAll(stale)
+        runCatching { ServiceLocator.policyStore.saveLockSuspended(emptySet()) }
     }
 
     fun onPackageAdded(pkg: String) {

@@ -111,13 +111,19 @@ class GuardService : Service() {
         }
         val canEnforce = GuardRuntime.canEnforce
 
-        val foreground = GuardRuntime.foregroundPackage.value
-            ?: UsageTracker.currentForeground(this)
-
-        if (foreground != null && foreground != packageName) {
-            GuardRuntime.setForeground(foreground)
+        // 每轮都必须重新问系统「现在前台是谁」。
+        // 这里以前写成 `foregroundPackage.value ?: UsageTracker.currentForeground(...)`：
+        // 一旦这个 StateFlow 有值，`?:` 右边就永远不会执行。没有无障碍服务时（设备所有者 / Root 模式）
+        // 没有任何东西会去更新它，于是守护循环永远盯着第一次看到的那一个包——
+        // 那个包每 5 秒被拦一次（表现为「不管在哪都要输密码」），
+        // 而孩子真正在玩的游戏从没被判定过（表现为「超时了还能继续玩」）。
+        // 查询结果为空时退回上一次的已知前台，避免「刚好看不到事件」就整轮跳过判定。
+        val detected = UsageTracker.currentForeground(this) ?: GuardRuntime.foregroundPackage.value
+        if (detected != null && detected != packageName) {
+            val changed = GuardRuntime.foregroundPackage.value != detected
+            GuardRuntime.setForeground(detected)
             // 未激活或引导未完成时只记录前台应用，不做任何拦截
-            if (canEnforce) GuardEnforcer.handleForeground(foreground)
+            if (canEnforce) GuardEnforcer.handleForeground(detected, isNewForeground = changed)
         }
 
         if (now - lastReconcileAt > 30_000L) {

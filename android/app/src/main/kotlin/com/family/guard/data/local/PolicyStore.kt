@@ -92,6 +92,18 @@ class PolicyStore(context: Context) {
         appContext.dataStore.edit { it[KEY_SUSPENDED] = pkgs }
     }
 
+    /**
+     * 因为「前台拦截」而临时冻结的包（限时到点、被家长锁住的应用）。
+     * 必须单独记一份：进程被杀 / 手机重启后，这些包还挂在系统里，
+     * 只有记下来才能在下次启动时解冻，否则孩子手机上会出现「应用点不开」。
+     */
+    suspend fun lockSuspendedPackages(): Set<String> =
+        appContext.dataStore.data.first()[KEY_LOCK_SUSPENDED].orEmpty()
+
+    suspend fun saveLockSuspended(pkgs: Set<String>) {
+        appContext.dataStore.edit { it[KEY_LOCK_SUSPENDED] = pkgs }
+    }
+
     suspend fun setOnboarded(value: Boolean) {
         appContext.dataStore.edit { it[KEY_ONBOARDED] = value }
     }
@@ -196,5 +208,8 @@ class PolicyStore(context: Context) {
 
         /** 记录我们主动暂停过的包名，解锁时据此恢复，避免误伤其他应用。 */
         private val KEY_SUSPENDED = stringSetPreferencesKey("suspended_pkgs")
+
+        /** 临时冻结（前台拦截）的包名，启动时先全部解冻再重新判定。 */
+        private val KEY_LOCK_SUSPENDED = stringSetPreferencesKey("lock_suspended_pkgs")
     }
 }

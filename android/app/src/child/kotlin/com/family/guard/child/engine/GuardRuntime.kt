@@ -141,6 +141,16 @@ object GuardRuntime {
     var accessibilityService: AccessibilityService? = null
 
     /** 拦截时先把孩子弹回桌面，避免停留在被拦应用里继续操作。 */
+    /**
+     * 是否正在等「桌面就位」。
+     *
+     * 点「回到桌面」时不能立刻撤掉悬浮层：桌面要 200~500ms 才真正显示，
+     * 中间会露出被拦的应用一闪。所以先打这个标记，等无障碍确认前台是桌面后
+     * 再清锁撤层；tick 里另有超时兜底。
+     */
+    @Volatile
+    var awaitingHome: Boolean = false
+
     fun goHome(): Boolean =
         accessibilityService?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME) ?: false
 

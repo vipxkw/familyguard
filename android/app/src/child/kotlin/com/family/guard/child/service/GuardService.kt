@@ -59,6 +59,8 @@ class GuardService : Service() {
     private var lastCurfewCheckAt = 0L
     /** 开机后的「图标可见窗口」是否已经收回（只做一次）。 */
     private var bootIconRehidden = false
+    /** 「回到桌面」的起始时刻，用于超时兜底。 */
+    private var awaitingHomeSince = 0L
     /** 图标可见窗口的起点：服务启动时刻，而不是系统开机时刻。 */
     private var iconWindowStart = 0L
     /** 无障碍是否就绪（每 10 秒在 refreshGates 里刷新），决定轮询频率。 */

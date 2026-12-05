@@ -7,6 +7,8 @@ import com.family.guard.MainActivity
 import com.family.guard.child.engine.EnforcementState
 import com.family.guard.child.engine.GuardEnforcer
 import com.family.guard.child.engine.GuardRuntime
+import com.family.guard.child.engine.UsageTracker
+import com.family.guard.child.overlay.LockOverlay
 import com.family.guard.di.ServiceLocator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -78,6 +80,13 @@ class GuardAccessibilityService : AccessibilityService() {
             performGlobalAction(GLOBAL_ACTION_BACK)
             reportUninstallAttempt(pkg)
             return
+        }
+
+        // 「回到桌面」的收尾：等桌面真的到前台再撤层，中间不露馅
+        if (GuardRuntime.awaitingHome && pkg == UsageTracker.homePackage(this)) {
+            GuardRuntime.awaitingHome = false
+            GuardRuntime.clearLock()
+            LockOverlay.hide()
         }
 
         GuardRuntime.setForeground(pkg)

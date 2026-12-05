@@ -338,9 +338,16 @@ object LockOverlay {
                 dp(context, 44),
             ).apply { topMargin = dp(context, 8) }
             setOnClickListener {
-                GuardRuntime.clearLock()
-                hide()
-                runCatching { GuardRuntime.goHome() }
+                // 关键顺序：先回桌面，悬浮层继续盖着。
+                // 桌面要 200~500ms 才真正显示，这里若立刻撤层，就会露出被拦的应用闪一下。
+                // 无障碍确认前台变成桌面后清锁撤层；tick 里有超时兜底。
+                GuardRuntime.awaitingHome = true
+                if (!runCatching { GuardRuntime.goHome() }.getOrDefault(false)) {
+                    // 无障碍不可用：退回旧行为，至少能退出去
+                    GuardRuntime.awaitingHome = false
+                    GuardRuntime.clearLock()
+                    hide()
+                }
             }
         }
         column.addView(home)

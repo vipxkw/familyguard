@@ -622,3 +622,13 @@ input[type="number"]::-webkit-inner-spin-button {
   -webkit-appearance: none;
   margin: 0;
 }
+
+/* ---------------------------------------------------------------------------
+ * .hidden 的兜底
+ * Tailwind 的 .hidden 在 utilities 层，会被后面定义的组件 display 覆盖
+ * （比如 .modal-mask 的 display:flex），表现就是弹窗一进页面就展开、点关闭也关不掉。
+ * 这里显式提高优先级，保证 toggle 类名的逻辑始终有效。
+ * ------------------------------------------------------------------------- */
+.hidden {
+  display: none !important;
+}

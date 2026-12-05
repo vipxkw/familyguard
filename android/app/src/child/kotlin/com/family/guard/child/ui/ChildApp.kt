@@ -28,9 +28,24 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun ChildApp(launchedFromLock: Boolean = false) {
-    val navController = rememberNavController()
     val lockState by GuardRuntime.lockState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+
+    // 拦截优先：只要有锁，就只渲染拦截页并立刻返回。
+    // 以前的顺序是先建 NavHost、再在 LaunchedEffect 里读 DataStore 决定首页，
+    // 那几百毫秒里画面上根本没有拦截页——冷启动时孩子看到的是加载圈甚至应用本身。
+    // 现在第一帧就是拦截页，锁一解除再回到正常流程。
+    val locked = lockState
+    if (locked != null) {
+        BackHandler(enabled = true) { /* 返回键不能绕过拦截页 */ }
+        LockScreen(
+            state = locked,
+            onDismiss = { GuardRuntime.clearLock() },
+        )
+        return
+    }
+
+    val navController = rememberNavController()
     val scope = rememberCoroutineScope()
     var startRoute by remember { mutableStateOf<String?>(null) }
 
@@ -92,15 +107,6 @@ fun ChildApp(launchedFromLock: Boolean = false) {
                 },
             )
         }
-    }
-
-    val current = lockState
-    if (current != null) {
-        BackHandler(enabled = true) { /* 拦截返回键，避免绕过拦截页 */ }
-        LockScreen(
-            state = current,
-            onDismiss = { GuardRuntime.clearLock() },
-        )
     }
 
     com.family.guard.ui.update.UpdatePrompt("child")

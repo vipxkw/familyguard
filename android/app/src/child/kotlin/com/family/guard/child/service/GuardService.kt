@@ -114,7 +114,15 @@ class GuardService : Service() {
     private suspend fun loop() {
         while (scope.isActive) {
             runCatching { tick() }
-            delay(loopInterval())
+            val interval = loopInterval()
+            val sleptAt = android.os.SystemClock.uptimeMillis()
+            delay(interval)
+            // 进程若被系统冻结（cgroup freezer），唤醒时这段休眠会明显「超时」。
+            // 这是最直接的证据：冻结期间无障碍事件堆在队列里，解冻后才被处理。
+            val late = android.os.SystemClock.uptimeMillis() - sleptAt - interval
+            if (late > 1_500L) {
+                Log.w(TAG, "进程被系统暂停(冻结)约 ${late}ms：期间无法处理无障碍事件，拦截会延迟")
+            }
         }
     }
 
@@ -157,6 +165,12 @@ class GuardService : Service() {
             refreshNotificationIfNeeded()
         }
         val canEnforce = GuardRuntime.canEnforce
+
+        // 防冻结锚点掉线（或家长刚授予悬浮窗权限）时自动补挂，否则 MIUI 每次启动
+        // 普通应用都会把本进程冻结 3 秒，拦截必然慢 3 秒。已挂上时这一步只是一次判空。
+        if (!com.family.guard.child.overlay.OverlayAnchor.isAttached) {
+            com.family.guard.child.overlay.OverlayAnchor.ensure(this)
+        }
 
         // 宵禁是整机时间规则，跟「现在开着哪个应用」无关：
         // 之前只在识别到前台应用时才判，拿不到前台（没给使用情况权限、无障碍被杀）

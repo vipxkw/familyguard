@@ -99,16 +99,6 @@
 
         <!-- 拨号盘暗码入口：*#*#8848#*#*（不依赖无障碍，见 SecretCodeReceiver） -->
         <receiver
-            android:name="com.family.guard.child.service.TapTestReceiver"
-            android:enabled="true"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="com.family.guard.child.TAP_TEST" />
-                <action android:name="com.family.guard.child.DUMP_FG" />
-            </intent-filter>
-        </receiver>
-
-        <receiver
             android:name="com.family.guard.child.service.SecretCodeReceiver"
             android:enabled="true"
             android:exported="true">

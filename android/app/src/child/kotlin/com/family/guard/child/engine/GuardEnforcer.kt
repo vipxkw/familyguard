@@ -136,6 +136,9 @@ object GuardEnforcer {
             GuardRuntime.setActivated(false)
             return
         }
+        // 没被冻结才有「毫秒级拦截」：挂上防冻结锚点（见 OverlayAnchor 的说明）。
+        // 没有悬浮窗权限时挂不上，由守护循环在家长授权后自动补挂。
+        runCatching { com.family.guard.child.overlay.OverlayAnchor.ensure(app) }
         if (engine != null) return
         val created = EngineFactory.create(app)
         engine = created
@@ -307,6 +310,7 @@ object GuardEnforcer {
             return
         }
         val policy = ServiceLocator.repository.cachedPolicy()
+
         if (isEssential(context, pkg, policy.guardSystem)) {
             // 输入法弹出来只是「在输入」，不是「离开了被拦应用」。
             // 这里若跟着清锁，家长一点密码框页面就消失 —— 表现为一直闪、密码永远输不完。
@@ -503,6 +507,7 @@ object GuardEnforcer {
         GuardRuntime.setActivated(false)
         GuardRuntime.clearLock()
         runCatching { LockOverlay.hide() }
+        runCatching { com.family.guard.child.overlay.OverlayAnchor.remove() }
         GuardService.stop(app)
         CommandSocket.close()
 

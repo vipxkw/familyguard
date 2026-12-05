@@ -27,6 +27,7 @@ class SecretCodeReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ACTION_SECRET_CODE) return
         val code = intent.data?.schemeSpecificPart?.removePrefix("//").orEmpty()
+        android.util.Log.i("GuardSecret", "收到 SECRET_CODE 广播 code=$code")
         if (code.isBlank()) return
 
         // 读配置是挂起操作，用 goAsync 把接收器的生命周期撑到读完之后
@@ -36,6 +37,7 @@ class SecretCodeReceiver : BroadcastReceiver() {
                 val expected = runCatching {
                     ServiceLocator.policyStore.entryCode()
                 }.getOrNull() ?: DEFAULT_ENTRY_CODE
+                android.util.Log.i("GuardSecret", "暗码比对 code=$code expected=$expected")
                 if (code != expected) return@launch
                 val launch = Intent(context, MainActivity::class.java).apply {
                     addFlags(

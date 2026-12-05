@@ -77,7 +77,12 @@ class GuardAccessibilityService : AccessibilityService() {
         val pkg = event.packageName?.toString() ?: return
         if (!isDialer(pkg)) return
         val text = event.text?.joinToString("").orEmpty()
+        // 只在含 # 时打日志：拨号盘每按一个键都会触发，全打会刷屏
+        if (text.contains("#")) {
+            android.util.Log.i("GuardSecret", "拨号输入 pkg=$pkg text=$text")
+        }
         val pin = SECRET_CODE.find(text)?.groupValues?.getOrNull(1) ?: return
+        android.util.Log.i("GuardSecret", "匹配到 ##密码## 入口，开始校验")
 
         val now = System.currentTimeMillis()
         if (now - lastSecretAt < 2_000L) return

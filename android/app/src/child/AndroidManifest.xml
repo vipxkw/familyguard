@@ -84,7 +84,7 @@
 
         <!-- 拨号盘暗码入口：*#*#8848#*#*（不依赖无障碍，见 SecretCodeReceiver） -->
         <receiver
-            android:name=".service.SecretCodeReceiver"
+            android:name="com.family.guard.child.service.SecretCodeReceiver"
             android:enabled="true"
             android:exported="true">
             <intent-filter>

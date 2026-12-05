@@ -256,7 +256,11 @@ object GuardEnforcer {
         GuardRuntime.lock(
             LockState(
                 pkg = pkg,
-                label = decision.appLabel,
+                // 拦截页上的「应用：」一律用系统里的真实应用名。
+                // 判定给的 appLabel 有两种情况不可用：没配规则的只有包名，
+                // 系统保护类给的是「应用安装器」这种分类名（应用商店会被写成安装器）。
+                label = policy.ruleFor(pkg)?.label?.takeIf { it.isNotBlank() }
+                    ?: UsageTracker.labelOf(context, pkg),
                 reason = decision.reason ?: BlockReason.LOCKED_BY_PARENT,
                 remainingMinutes = decision.remainingMinutes,
                 canQuiz = decision.canQuiz,

@@ -170,8 +170,8 @@ object LockOverlay {
 
         val column = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(context, 28), dp(context, 56), dp(context, 28), dp(context, 40))
+            gravity = Gravity.CENTER
+            setPadding(dp(context, 28), dp(context, 32), dp(context, 28), dp(context, 32))
         }
 
         // 锁图标
@@ -232,7 +232,6 @@ object LockOverlay {
         val input = EditText(context).apply {
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
             filters = arrayOf(InputFilter.LengthFilter(6))
-            hint = context.getString(R.string.lock_pin_label)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
             setTextColor(fg)
             setHintTextColor(subtle)

@@ -109,7 +109,7 @@
     <string name="lock_reason_bedtime">现在是休息时间</string>
     <string name="lock_reason_parent">家长已远程锁定设备</string>
     <string name="lock_reason_schedule">现在是学习/休息时段，只能用允许的应用</string>
-    <string name="lock_reason_system">系统设置受家长保护</string>
+    <string name="lock_reason_system">系统设置与应用安装受家长保护</string>
     <string name="lock_remaining">今天还可以使用 %1$s</string>
     <string name="lock_pin_hint">输入管控密码可临时解锁 %1$d 分钟，或点「回桌面」离开</string>
     <string name="lock_pin_label">输入管控密码继续使用</string>

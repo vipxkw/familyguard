@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.family.guard.domain.model.AppRule
 import com.family.guard.domain.model.ChildProfile
@@ -82,6 +83,13 @@ class PolicyStore(context: Context) {
         }
         appContext.dataStore.edit { it[KEY_INSTALL_ID] = value }
         return value
+    }
+
+    suspend fun suspendedPackages(): Set<String> =
+        appContext.dataStore.data.first()[KEY_SUSPENDED].orEmpty()
+
+    suspend fun saveSuspended(pkgs: Set<String>) {
+        appContext.dataStore.edit { it[KEY_SUSPENDED] = pkgs }
     }
 
     suspend fun setOnboarded(value: Boolean) {
@@ -185,5 +193,8 @@ class PolicyStore(context: Context) {
         private val KEY_INSTALL_ID = stringPreferencesKey("install_id")
         private val KEY_CHILD_MODE = stringPreferencesKey("child_mode")
         private val KEY_ROOT_GRANTED = booleanPreferencesKey("root_granted")
+
+        /** 记录我们主动暂停过的包名，解锁时据此恢复，避免误伤其他应用。 */
+        private val KEY_SUSPENDED = stringSetPreferencesKey("suspended_pkgs")
     }
 }

@@ -37,6 +37,10 @@ class DeviceOwnerEngine(private val context: Context) : EnforcementEngine {
         runCatching { dpm.setPackagesSuspended(admin, arrayOf(pkg), true) }
     }
 
+    /** 该包当前是否已被我们暂停，用于增量同步，避免每次全量调用。 */
+    fun isSuspended(pkg: String): Boolean =
+        runCatching { dpm.isPackageSuspended(admin, pkg) }.getOrDefault(false)
+
     override fun unblockApp(pkg: String) {
         runCatching { dpm.setPackagesSuspended(admin, arrayOf(pkg), false) }
     }

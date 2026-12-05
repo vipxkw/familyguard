@@ -188,6 +188,38 @@ object GuardEnforcer {
         reportBlocked(pkg, decision)
     }
 
+    /**
+     * 按策略把「已禁用 / 已封禁」的应用在系统层冻结（需要设备所有者）。
+     *
+     * 为什么不能只靠前台检测：`UsageTracker.currentForeground` 依赖「使用情况访问」权限，
+     * 家长没给这个权限、或厂商 ROM 限制了事件流时，前台识别会一直是 null，
+     * 于是「禁用某个应用」完全不生效，但通知还显示正常管控 —— 极难排查。
+     * 所以这里用 DO 的 setPackagesSuspended 做兜底：被锁定的应用直接不可启动，
+     * 与孩子点了哪个图标无关。
+     */
+    suspend fun reconcileSuspensions() {
+        val current = engine as? DeviceOwnerEngine ?: return
+        val self = appContext?.packageName ?: return
+        val policy = ServiceLocator.repository.cachedPolicy()
+        val store = ServiceLocator.policyStore
+
+        val target = (policy.rules.filter { it.locked }.map { it.pkg } + policy.blockedPackages)
+            .filter { it.isNotBlank() && it != self }
+            .toSet()
+        val known = runCatching { store.suspendedPackages() }.getOrDefault(emptySet())
+
+        for (pkg in target) {
+            if (!current.isSuspended(pkg)) current.blockApp(pkg)
+        }
+        // 只恢复「我们自己暂停过、现在不在锁定列表里」的应用，避免误伤别的应用
+        for (pkg in known - target) {
+            if (current.isSuspended(pkg)) current.unblockApp(pkg)
+        }
+        if (known != target) {
+            runCatching { store.saveSuspended(target) }
+        }
+    }
+
     fun lockDeviceByParent() {
         val context = appContext ?: return
         // 未激活或引导未完成时，家长的「锁屏」指令不执行，否则会锁住一台还没配好权限的手机

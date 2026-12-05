@@ -48,6 +48,8 @@ class GuardService : Service() {
     private var lastTamperKey: String? = null
     /** 上一次通知对应的状态（0=正常管控 1=已授权待完成引导 2=未激活），用于判断要不要重绘通知。 */
     private var lastNotifyState = -1
+    /** 系统级冻结的同步间隔：策略一变就能在 30 秒内反映到系统上。 */
+    private var lastReconcileAt = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -98,6 +100,11 @@ class GuardService : Service() {
             if (canEnforce) GuardEnforcer.handleForeground(foreground)
         }
 
+        if (now - lastReconcileAt > 30_000L) {
+            lastReconcileAt = now
+            runCatching { GuardEnforcer.reconcileSuspensions() }
+        }
+
         if (now - lastUploadAt > 5 * 60_000L) {
             lastUploadAt = now
             uploadUsage()
@@ -135,9 +142,16 @@ class GuardService : Service() {
         runCatching {
             // 授权状态从偏好里恢复，避免每次启动都去弹 su 授权框
             if (ServiceLocator.policyStore.rootGranted()) RootShell.setCached(true)
+            // 设备所有者同理：应用可能在「还不是 DO」的时候启动，引擎会停在无障碍实现，
+            // 之后就算 DO 生效也不会自动切回来，导致能判到锁定却冻结不了应用。
+            val ownerReady = PermissionChecker.isDeviceOwner(this)
+            val engineMode = GuardEnforcer.currentEngine()?.mode
+            if (ownerReady && engineMode != GuardMode.DEVICE_OWNER) {
+                GuardEnforcer.refreshEngine()
+            }
             if (GuardRuntime.selectedMode.value == GuardMode.ROOT &&
                 RootShell.cachedAvailable() &&
-                GuardEnforcer.currentEngine()?.mode != GuardMode.ROOT
+                engineMode != GuardMode.ROOT
             ) {
                 GuardEnforcer.refreshEngine()
             }
@@ -238,9 +252,11 @@ class GuardService : Service() {
      * 权限都给了但引导没走完时，孩子端已经能管控，只是被闸门挡住，这时说「尚未激活」是错的。
      */
     private fun notifyState(): Int = when {
-        GuardRuntime.canEnforce -> 0
-        GuardRuntime.activated.value -> 1
-        else -> 2
+        !GuardRuntime.canEnforce && !GuardRuntime.activated.value -> 2
+        !GuardRuntime.canEnforce -> 1
+        // 能管控但拿不到前台应用：只能靠冻结兜底，时间限额会失效，必须让家长知道
+        !PermissionChecker.hasUsageAccess(this) -> 3
+        else -> 0
     }
 
     private fun refreshNotificationIfNeeded() {
@@ -274,6 +290,7 @@ class GuardService : Service() {
         val textRes = when (notifyState()) {
             0 -> R.string.child_service_text
             1 -> R.string.child_service_text_ready
+            3 -> R.string.child_service_text_no_usage
             else -> R.string.child_service_text_inactive
         }
         return NotificationCompat.Builder(this, CHANNEL_ID)

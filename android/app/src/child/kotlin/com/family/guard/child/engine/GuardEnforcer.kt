@@ -299,6 +299,7 @@ object GuardEnforcer {
     }
 
     suspend fun handleForeground(pkg: String) {
+        val startedAt = android.os.SystemClock.elapsedRealtime()
         val context = appContext ?: return
         // 未激活、或引导还没走完时只记录前台应用，不拦截、不弹拦截页
         if (!GuardRuntime.canEnforce) {
@@ -317,8 +318,17 @@ object GuardEnforcer {
             if (lock != null && lock.pkg != "*") GuardRuntime.clearLock()
             return
         }
+        val policyDone = android.os.SystemClock.elapsedRealtime()
         val decision = evaluate(pkg)
+        val evalDone = android.os.SystemClock.elapsedRealtime()
         Log.i(TAG, "前台=$pkg blocked=${decision.blocked} reason=${decision.reason}")
+        // 只有明显异常时才打，避免刷屏；用来定位「事件到了但判定拖了几秒」
+        if (evalDone - startedAt > 200) {
+            Log.w(
+                TAG,
+                "判定偏慢 总=${evalDone - startedAt}ms 取策略=${policyDone - startedAt}ms 评估=${evalDone - policyDone}ms pkg=$pkg",
+            )
+        }
         if (!decision.blocked) {
             val current = GuardRuntime.lockState.value
             if (current != null && current.pkg == pkg) GuardRuntime.clearLock()

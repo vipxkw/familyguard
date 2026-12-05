@@ -3,6 +3,7 @@ package com.family.guard.child.engine
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
+import kotlinx.coroutines.launch
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -25,15 +26,52 @@ object UsageTracker {
     @Volatile private var cachedAt = 0L
     @Volatile private var cached: UsageSnapshot? = null
 
-    /** 扫描全天事件较重，30 秒内复用结果，避免守护轮询造成耗电。 */
+    private val refreshScope = kotlinx.coroutines.CoroutineScope(
+        kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO,
+    )
+    private val refreshing = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * 取当日用量。
+     *
+     * `queryEvents` 要扫全天事件，设备一忙这次 binder 调用能拖到 3 秒（实测 2.99s），
+     * 而它就在「启动即拦」的关键路径上。所以这里改成 stale-while-revalidate：
+     * 缓存过期也**先把旧值返回**，后台线程去刷新，判定路径永远不等这条查询。
+     */
     fun snapshot(context: Context, policy: Policy? = null): UsageSnapshot {
         val now = System.currentTimeMillis()
         val value = cached
-        if (value != null && now - cachedAt < CACHE_TTL_MS) return value
-        val fresh = computeSnapshot(context, policy)
-        cached = fresh
-        cachedAt = now
-        return fresh
+        if (value != null) {
+            if (now - cachedAt >= CACHE_TTL_MS) refreshAsync(context, policy)
+            return value
+        }
+        // 进程刚起来、还没有任何缓存：也**不能**同步算。
+        // queryEvents 冷查询实测能到 3 秒，而这一枪正好打在「孩子点开应用」那一刻。
+        // 先返回 0（宵禁/禁用/封禁/系统保护这些判定不依赖用量，照常生效），
+        // 后台算完的真实值下一个 tick 就用上了 —— 最多额度晚几十秒生效。
+        refreshAsync(context, policy)
+        return UsageSnapshot(java.time.LocalDate.now().toString(), 0, emptyMap())
+    }
+
+    /** 后台预热：服务启动时调一次，避免第一次判定踩到冷查询。 */
+    fun warmUp(context: Context, policy: Policy? = null) {
+        refreshAsync(context, policy)
+    }
+
+    private fun refreshAsync(context: Context, policy: Policy?) {
+        if (!refreshing.compareAndSet(false, true)) return
+        refreshScope.launch {
+            try {
+                val app = context.applicationContext
+                val fresh = computeSnapshot(app, policy)
+                cached = fresh
+                cachedAt = System.currentTimeMillis()
+            } catch (t: Throwable) {
+                // 刷新失败就继续用旧值，下一轮再试
+            } finally {
+                refreshing.set(false)
+            }
+        }
     }
 
     /**

@@ -45,7 +45,30 @@ class GuardRepository(
     fun usage(date: String = LocalDate.now().toString()): Flow<List<UsageEntity>> =
         db.usageDao().observeByDate(date).map { it }
 
-    suspend fun cachedPolicy(): Policy = store.policy()
+    /**
+     * 判定路径上每跳都会调它。原来每次都读 DataStore（带全局锁），
+     * 实测有一次事件到了却拖了 3 秒才判定 —— 就是被 DataStore 的读写锁挡住。
+     * 这里缓存 3 秒：家长改完策略最多 3 秒生效，换来的是判定不再等磁盘。
+     */
+    @Volatile
+    private var policyCache: Policy? = null
+
+    @Volatile
+    private var policyCacheAt = 0L
+
+    suspend fun cachedPolicy(): Policy {
+        val now = System.currentTimeMillis()
+        policyCache?.let { if (now - policyCacheAt < 3_000L) return it }
+        val fresh = store.policy()
+        policyCache = fresh
+        policyCacheAt = now
+        return fresh
+    }
+
+    /** 策略刚被本地或远端改过时清掉缓存，保证下一次判定用新值。 */
+    fun invalidatePolicyCache() {
+        policyCacheAt = 0L
+    }
 
     suspend fun login(server: String, username: String, password: String): Result<String> =
         runCatching {

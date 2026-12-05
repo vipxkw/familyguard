@@ -82,6 +82,8 @@ class GuardService : Service() {
         // 开机先把图标露出来 10 分钟：家长如果在「应用信息 → 结束运行」把应用停掉过，
         // 隐藏的图标 + 失效的暗码会让人彻底进不来；重启后这段窗口保证一定能进去。
         iconWindowStart = android.os.SystemClock.elapsedRealtime()
+        // 预热当日用量：queryEvents 冷查询可能几秒，别让它出现在第一次拦截的关键路径上
+        scope.launch { runCatching { UsageTracker.warmUp(this@GuardService) } }
         scope.launch {
             if (runCatching { ServiceLocator.policyStore.hideIcon() }.getOrDefault(false)) {
                 runCatching { GuardEnforcer.applyLauncherIcon(this@GuardService, false) }

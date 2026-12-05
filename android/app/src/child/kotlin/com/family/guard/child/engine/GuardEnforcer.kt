@@ -95,6 +95,12 @@ object GuardEnforcer {
         val created = EngineFactory.create(context)
         engine = created
         GuardRuntime.setMode(created.mode)
+        // 重新开启管控时，把「防卸载 / 限制未知来源」这类系统级保护一并恢复，
+        // 否则解除过一次之后设备所有者还在、保护却没了。
+        if (created is DeviceOwnerEngine) {
+            created.protectFromUninstall(context.packageName, true)
+            created.restrictUnknownSources(true)
+        }
         refreshActivation(context)
     }
 

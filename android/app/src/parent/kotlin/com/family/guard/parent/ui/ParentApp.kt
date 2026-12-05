@@ -1,6 +1,12 @@
 package com.family.guard.parent.ui
 
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.Icon
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -23,6 +29,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.family.guard.R
 import com.family.guard.di.ServiceLocator
 import com.family.guard.parent.ui.detail.DeviceDetailScreen
 import com.family.guard.parent.ui.devices.DevicesScreen
@@ -41,6 +48,17 @@ fun ParentApp() {
 
     LaunchedEffect(Unit) {
         startRoute = if (ServiceLocator.policyStore.parentToken() != null) "devices" else "login"
+    }
+
+    // 令牌被清掉（过期 / 退出登录）就退回登录页，不要卡在一直报 401 的页面上
+    val parentToken by ServiceLocator.policyStore.parentTokenFlow
+        .collectAsStateWithLifecycle(initialValue = null)
+    LaunchedEffect(parentToken) {
+        if (startRoute == "devices" && parentToken == null) {
+            navController.navigate("login") {
+                popUpTo(0) { inclusive = true }
+            }
+        }
     }
 
     val route = startRoute
@@ -68,8 +86,8 @@ fun ParentApp() {
                                 launchSingleTop = true
                             }
                         },
-                        icon = { Text("⌂", fontSize = 18.sp) },
-                        label = { Text("设备", fontSize = 11.sp) },
+                        icon = { Icon(Icons.Filled.Home, contentDescription = null) },
+                        label = { Text(stringResource(R.string.tab_devices), fontSize = 11.sp) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = MaterialTheme.colorScheme.primary,
                             selectedTextColor = MaterialTheme.colorScheme.primary,
@@ -86,8 +104,8 @@ fun ParentApp() {
                                 launchSingleTop = true
                             }
                         },
-                        icon = { Text("☺", fontSize = 18.sp) },
-                        label = { Text("我的", fontSize = 11.sp) },
+                        icon = { Icon(Icons.Filled.Person, contentDescription = null) },
+                        label = { Text(stringResource(R.string.tab_profile), fontSize = 11.sp) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = MaterialTheme.colorScheme.primary,
                             selectedTextColor = MaterialTheme.colorScheme.primary,

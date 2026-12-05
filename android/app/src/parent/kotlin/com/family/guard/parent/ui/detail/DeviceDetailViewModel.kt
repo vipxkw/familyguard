@@ -53,8 +53,11 @@ class DeviceDetailViewModel(
             }
             val detail = repository.deviceDetail(deviceId)
             detail.onSuccess { (device, policy) ->
-                val usage = repository.usageOf(deviceId).getOrNull()?.second.orEmpty()
+                // 失败要能看出来：把失败当成空列表，家长会以为孩子今天没玩手机
+                val usageResult = repository.usageOf(deviceId)
+                val usage = usageResult.getOrNull()?.second.orEmpty()
                 _state.value = DeviceDetailUiState.Content(device, policy, usage)
+                if (usageResult.isFailure) _message.value = "fail:usage"
             }.onFailure { throwable ->
                 if (_state.value !is DeviceDetailUiState.Content) {
                     _state.value = DeviceDetailUiState.Error(throwable.message.orEmpty())

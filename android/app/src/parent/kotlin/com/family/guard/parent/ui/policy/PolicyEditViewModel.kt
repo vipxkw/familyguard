@@ -30,6 +30,8 @@ sealed interface PolicyEditUiState {
         val saving: Boolean = false,
         /** 客户端校验失败时的文案 key，交给界面映射字符串资源。 */
         val invalid: String? = null,
+        /** 有未保存的改动：此时刷新会把用户正在改的内容冲掉，必须先拦一下。 */
+        val dirty: Boolean = false,
     ) : PolicyEditUiState
 
     data class Error(val message: String) : PolicyEditUiState
@@ -57,6 +59,10 @@ class PolicyEditViewModel(
     }
 
     fun refresh() {
+        if ((_state.value as? PolicyEditUiState.Content)?.dirty == true) {
+            _message.value = "dirty"
+            return
+        }
         viewModelScope.launch {
             _state.value = PolicyEditUiState.Loading
             repository.deviceDetail(deviceId)
@@ -191,7 +197,7 @@ class PolicyEditViewModel(
 
     private fun update(block: (PolicyEditUiState.Content) -> PolicyEditUiState.Content) {
         val current = _state.value as? PolicyEditUiState.Content ?: return
-        _state.value = block(current)
+        _state.value = block(current).copy(dirty = true)
     }
 
     companion object {

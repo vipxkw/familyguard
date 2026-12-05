@@ -1,5 +1,6 @@
 package com.family.guard.parent.ui.rules
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +36,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.family.guard.R
 import com.family.guard.ui.components.EmptyState
+import com.family.guard.ui.components.ConfirmActionDialog
 import com.family.guard.ui.components.ErrorState
 import com.family.guard.ui.components.GuardTopBar
 import com.family.guard.ui.components.LoadingState
@@ -58,15 +60,40 @@ fun RulesScreen(
     viewModel: RulesViewModel = viewModel(factory = RulesViewModel.factory(deviceId)),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+
+    // 有未保存的改动时，返回手势/返回键先问一句，别让编辑内容静默丢失
+    var showDiscard by remember { mutableStateOf(false) }
+    val dirtyNow = (state as? RulesUiState.Content)?.dirty == true
+    BackHandler(enabled = dirtyNow) { showDiscard = true }
+    if (showDiscard) {
+        ConfirmActionDialog(
+            title = stringResource(R.string.parent_unsaved_title),
+            message = stringResource(R.string.parent_unsaved_desc),
+            confirmText = stringResource(R.string.action_discard),
+            onConfirm = {
+                showDiscard = false
+                onBack()
+            },
+            onDismiss = { showDiscard = false },
+        )
+    }
     val message by viewModel.savedMessage.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var showPicker by remember { mutableStateOf(false) }
     val savedText = stringResource(R.string.parent_save_success)
+    val dirtyText = stringResource(R.string.parent_unsaved_skip)
     val failedText = stringResource(R.string.parent_save_failed)
 
     LaunchedEffect(message) {
         val current = message ?: return@LaunchedEffect
-        snackbarHostState.showSnackbar(if (current == "ok") savedText else failedText)
+        snackbarHostState.showSnackbar(
+            when (current) {
+                "ok" -> savedText
+                // 有未保存的改动时刷新会被拒绝，得说清楚为什么
+                "dirty" -> dirtyText
+                else -> failedText
+            },
+        )
         viewModel.clearMessage()
     }
 

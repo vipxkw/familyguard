@@ -30,6 +30,8 @@ sealed interface AppListUiState {
         val saving: Boolean = false,
         /** false = 非系统应用（默认），true = 系统应用。与 Web 控制台的默认行为保持一致。 */
         val showSystem: Boolean = false,
+        /** 有未保存的规则改动：刷新前要拦一下。 */
+        val dirty: Boolean = false,
     ) : AppListUiState {
         val userApps: List<AppRow> get() = apps.filterNot { it.system }
         val systemApps: List<AppRow> get() = apps.filter { it.system }
@@ -60,6 +62,10 @@ class AppListViewModel(
     }
 
     fun refresh() {
+        if ((_state.value as? AppListUiState.Content)?.dirty == true) {
+            _message.value = "dirty"
+            return
+        }
         viewModelScope.launch {
             _state.value = AppListUiState.Loading
             val detail = repository.deviceDetail(deviceId)
@@ -133,6 +139,9 @@ class AppListViewModel(
                 .onSuccess {
                     policy = it
                     _message.value = "ok"
+                    _state.value = _state.value.let { s ->
+                        if (s is AppListUiState.Content) s.copy(dirty = false) else s
+                    }
                 }
                 .onFailure { _message.value = "fail" }
                     // 只把 saving 复位，不要整体回写发请求前的快照：
@@ -158,7 +167,7 @@ class AppListViewModel(
 
     private fun update(block: (List<AppRow>) -> List<AppRow>) {
         val current = _state.value as? AppListUiState.Content ?: return
-        _state.value = current.copy(apps = block(current.apps))
+        _state.value = current.copy(apps = block(current.apps), dirty = true)
     }
 
     companion object {

@@ -616,6 +616,10 @@ fun localizedError(raw: String): String {
         "not logged in",
         "software caused connection abort",
     )
+    // 令牌过期是最常见的一种：直接说清楚，别给用户看英文的 HTTP 401
+    if (lower.contains("401") || lower.contains("unauthorized")) {
+        return stringResource(R.string.state_error_unauthorized)
+    }
     return if (networkHints.any { lower.contains(it) }) {
         stringResource(R.string.state_error_network)
     } else {

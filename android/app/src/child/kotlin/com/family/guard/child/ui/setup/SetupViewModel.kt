@@ -185,7 +185,7 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
             if (!policy.pinMatches(pin)) {
-                onDone("家长密码不正确")
+                onDone("管控密码不正确")
                 return@launch
             }
             val report = withContext(Dispatchers.IO) { GuardEnforcer.releaseEverything(context) }

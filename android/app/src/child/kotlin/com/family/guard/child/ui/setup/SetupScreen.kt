@@ -479,6 +479,8 @@ private fun ReleaseDialog(
 ) {
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
+    // 解除管控要撤 DO / 权限，几百毫秒起步；连点会重复执行
+    var submitting by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.child_release_confirm_title)) },
@@ -509,7 +511,17 @@ private fun ReleaseDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(pin) { it?.let { msg -> error = msg } } }) {
+            TextButton(
+                enabled = !submitting,
+                onClick = {
+                    if (submitting) return@TextButton
+                    submitting = true
+                    onConfirm(pin) { msg ->
+                        submitting = false
+                        msg?.let { error = it }
+                    }
+                },
+            ) {
                 Text(stringResource(R.string.child_release_confirm_action))
             }
         },

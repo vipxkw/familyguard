@@ -42,10 +42,11 @@ class DevicesViewModel(application: Application) : AndroidViewModel(application)
             val result = repository.devices()
             result.onSuccess { devices ->
                 if (devices.isEmpty()) {
-                    val code = repository.pairCode().getOrDefault("------")
+                    // 取不到就留空，界面上显示「获取失败，点击重试」，别把 ------ 当成码让人抄
+                    val code = repository.pairCode().getOrNull().orEmpty()
                     _state.value = DevicesUiState.Empty(code)
                 } else {
-                    val code = repository.pairCode().getOrDefault("------")
+                    val code = repository.pairCode().getOrNull().orEmpty()
                     _state.value = DevicesUiState.Content(devices, code)
                 }
             }.onFailure { throwable ->

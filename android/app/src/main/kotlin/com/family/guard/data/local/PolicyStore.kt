@@ -30,6 +30,9 @@ class PolicyStore(context: Context) {
     val serverUrlFlow: Flow<String> = appContext.dataStore.data.map { it[KEY_SERVER] ?: DEFAULT_SERVER }
     val policyFlow: Flow<Policy> = appContext.dataStore.data.map { decodePolicy(it[KEY_POLICY]) }
     val deviceTokenFlow: Flow<String?> = appContext.dataStore.data.map { it[KEY_DEVICE_TOKEN] }
+
+    /** 家长令牌：界面据此判断是否已登录（401 清理后会自动退回登录页）。 */
+    val parentTokenFlow: Flow<String?> = appContext.dataStore.data.map { it[KEY_PARENT_TOKEN] }
     val pairedFlow: Flow<Boolean> = appContext.dataStore.data.map { !it[KEY_DEVICE_TOKEN].isNullOrBlank() }
     val lastSyncFlow: Flow<Long> = appContext.dataStore.data.map { it[KEY_LAST_SYNC] ?: 0L }
     val parentNameFlow: Flow<String> = appContext.dataStore.data.map { it[KEY_PARENT_NAME] ?: "" }

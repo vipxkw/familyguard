@@ -108,10 +108,10 @@
     <string name="lock_reason_schedule">现在是学习/休息时段，只能用允许的应用</string>
     <string name="lock_reason_system">系统设置受家长保护</string>
     <string name="lock_remaining">今天还可以使用 %1$s</string>
-    <string name="lock_pin_hint">输入家长密码可临时解锁 %1$d 分钟，或点「回桌面」离开</string>
-    <string name="lock_pin_label">输入家长密码继续使用</string>
+    <string name="lock_pin_hint">输入管控密码可临时解锁 %1$d 分钟，或点「回桌面」离开</string>
+    <string name="lock_pin_label">输入管控密码继续使用</string>
     <string name="lock_pin_error">密码不正确</string>
-    <string name="gate_title">需要家长密码</string>
+    <string name="gate_title">需要管控密码</string>
     <string name="gate_desc">受控端的设置与状态只能由家长查看和修改</string>
     <string name="gate_hint">如果忘记了密码，可在网页控制台「时间规则」里重新设置</string>
     <string name="lock_action_home">回到桌面</string>
@@ -333,6 +333,17 @@
     <string name="parent_schedule_apps_hint">勾选后仅这些应用可用，至少选一个才有效</string>
 
     <string name="parent_pin_title">管控密码</string>
+    <string name="parent_unsaved_skip">有未保存的修改，请先保存再刷新</string>
+    <string name="parent_unsaved_title">放弃未保存的修改？</string>
+    <string name="parent_unsaved_desc">离开这个页面后，刚才改的内容不会保留。</string>
+    <string name="action_discard">放弃</string>
+    <string name="state_error_unauthorized">登录已过期，请重新登录</string>
+    <string name="parent_pin_clear_title">清除管控密码？</string>
+    <string name="parent_pin_clear_desc">清除后，孩子端打开设置、解除管控都不再需要密码。</string>
+    <string name="parent_lock_confirm_title">立即锁屏？</string>
+    <string name="parent_lock_confirm_desc">孩子的手机马上息屏并弹出锁定页，只能输管控密码解除。</string>
+    <string name="tab_devices">设备</string>
+    <string name="tab_profile">我的</string>
     <string name="parent_pin_desc">4-6 位数字，临时退出受管应用或进入系统设置时使用。</string>
     <string name="parent_pin_set">设置密码</string>
     <string name="parent_pin_change">修改密码</string>

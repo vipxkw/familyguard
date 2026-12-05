@@ -26,7 +26,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -35,6 +37,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.family.guard.R
 import com.family.guard.ui.components.EmptyState
+import com.family.guard.ui.components.ConfirmActionDialog
 import com.family.guard.ui.components.ErrorState
 import com.family.guard.ui.components.GuardTopBar
 import com.family.guard.ui.components.LoadingState
@@ -62,6 +65,7 @@ fun DeviceDetailScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    var showLockConfirm by remember { mutableStateOf(false) }
     val sentText = stringResource(R.string.parent_command_sent)
     val failedText = stringResource(R.string.parent_command_failed)
 
@@ -119,7 +123,7 @@ fun DeviceDetailScreen(
                                 Spacer(Modifier.height(16.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     IosPrimaryButton(
-                                        onClick = { viewModel.sendCommand("lock") },
+                                        onClick = { showLockConfirm = true },
                                         enabled = !current.commandInFlight,
                                         modifier = Modifier
                                             .weight(1f)
@@ -235,6 +239,19 @@ fun DeviceDetailScreen(
                 }
             }
         }
+    }
+
+    if (showLockConfirm) {
+        ConfirmActionDialog(
+            title = stringResource(R.string.parent_lock_confirm_title),
+            message = stringResource(R.string.parent_lock_confirm_desc),
+            confirmText = stringResource(R.string.parent_action_lock),
+            onConfirm = {
+                showLockConfirm = false
+                viewModel.sendCommand("lock")
+            },
+            onDismiss = { showLockConfirm = false },
+        )
     }
 }
 

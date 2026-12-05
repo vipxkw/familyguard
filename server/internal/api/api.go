@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -121,6 +122,11 @@ func (s *Server) Handler() http.Handler {
 
 	// 家长端 API
 	mux.HandleFunc("POST /api/login", s.handleLogin)
+	// GET 落到这里回 405：不写这条会被 "GET /" 的兜底吞成 404
+	mux.HandleFunc("GET /api/login", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Allow", "POST")
+		writeError(w, http.StatusMethodNotAllowed, "只支持 POST")
+	})
 	mux.HandleFunc("GET /api/devices", s.withUser(s.handleDevices))
 	mux.HandleFunc("GET /api/devices/{id}", s.withUser(s.handleDevice))
 	mux.HandleFunc("PUT /api/devices/{id}/policy", s.withUser(s.handleUpdatePolicy))
@@ -262,7 +268,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		Password string `json:"password"`
 	}
 	if err := decode(r, &req); err != nil {
-		writeError(w, http.StatusBadRequest, "请求格式错误")
+		decodeError(w, err)
 		return
 	}
 	ip, now := clientIP(r), time.Now().Unix()
@@ -354,7 +360,7 @@ func (s *Server) handleCommand(w http.ResponseWriter, r *http.Request, uid int64
 		Payload string `json:"payload"`
 	}
 	if err := decode(r, &req); err != nil {
-		writeError(w, 400, "请求格式错误")
+		decodeError(w, err)
 		return
 	}
 	if err := s.pushCommand(dev, req.Type, clientIP(r)); err != nil {
@@ -427,7 +433,7 @@ func (s *Server) handlePair(w http.ResponseWriter, r *http.Request) {
 		InstallID string `json:"installId"`
 	}
 	if err := decode(r, &req); err != nil {
-		writeError(w, 400, "请求格式错误")
+		decodeError(w, err)
 		return
 	}
 	var uid int64
@@ -541,7 +547,7 @@ func (s *Server) handleChildProfile(w http.ResponseWriter, r *http.Request, dev 
 		InstalledAt int64  `json:"installedAt"`
 	}
 	if err := decode(r, &req); err != nil {
-		writeError(w, 400, "请求格式错误")
+		decodeError(w, err)
 		return
 	}
 	if req.Grade < 1 || req.Grade > 12 {
@@ -567,7 +573,7 @@ func (s *Server) handleChildApps(w http.ResponseWriter, r *http.Request, dev mod
 		Apps []model.InstalledApp `json:"apps"`
 	}
 	if err := decode(r, &req); err != nil {
-		writeError(w, 400, "请求格式错误")
+		decodeError(w, err)
 		return
 	}
 	if len(req.Apps) > 800 {
@@ -608,7 +614,7 @@ func clampGrade(grade int) int {
 func (s *Server) handleChildUsage(w http.ResponseWriter, r *http.Request, dev model.Device) {
 	var rep model.UsageReport
 	if err := decode(r, &rep); err != nil {
-		writeError(w, 400, "请求格式错误")
+		decodeError(w, err)
 		return
 	}
 	if rep.Date == "" {
@@ -641,7 +647,7 @@ func (s *Server) handleChildEvent(w http.ResponseWriter, r *http.Request, dev mo
 		Message string `json:"message"`
 	}
 	if err := decode(r, &req); err != nil {
-		writeError(w, 400, "请求格式错误")
+		decodeError(w, err)
 		return
 	}
 	s.Store.AddEvent(dev.ID, req.Type, req.Package, req.Message)
@@ -684,8 +690,29 @@ func (s *Server) handleAckCommand(w http.ResponseWriter, r *http.Request, dev mo
 
 func decode(r *http.Request, dst any) error {
 	defer r.Body.Close()
+	// 只收 JSON：text/plain、表单这些能被跨站「简单请求」发出，
+	// 挡住它们等于给 CSRF 多加一道锁（Cookie 也已经是 SameSite=Lax）。
+	if ct := r.Header.Get("Content-Type"); ct != "" && !strings.HasPrefix(ct, "application/json") {
+		return errNotJSON
+	}
 	dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<20))
 	return dec.Decode(dst)
+}
+
+var errNotJSON = errors.New("content-type 必须是 application/json")
+
+// decodeError 把 decode 的失败翻译成合适的状态码：
+// 请求体超限是 413（不是「格式错误」），Content-Type 不对是 415。
+func decodeError(w http.ResponseWriter, err error) {
+	if _, tooLarge := err.(*http.MaxBytesError); tooLarge {
+		writeError(w, http.StatusRequestEntityTooLarge, "请求体过大")
+		return
+	}
+	if err == errNotJSON {
+		writeError(w, http.StatusUnsupportedMediaType, "Content-Type 必须是 application/json")
+		return
+	}
+	writeError(w, http.StatusBadRequest, "请求格式错误")
 }
 
 func writeJSON(w http.ResponseWriter, code int, payload any) {

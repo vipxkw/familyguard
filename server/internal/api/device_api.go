@@ -60,7 +60,7 @@ func (s *Server) handleSetDevicePin(w http.ResponseWriter, r *http.Request, uid 
 		Pin string `json:"pin"`
 	}
 	if err := decode(r, &req); err != nil {
-		writeError(w, 400, "请求格式错误")
+		decodeError(w, err)
 		return
 	}
 	pin := strings.TrimSpace(req.Pin)

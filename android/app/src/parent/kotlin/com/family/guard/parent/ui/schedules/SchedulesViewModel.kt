@@ -41,6 +41,8 @@ data class SchedulesUiState(
     /** 应用选择对话框是否打开，以及它自己的临时勾选状态。 */
     val pickerOpen: Boolean = false,
     val pickerSelection: Set<String> = emptySet(),
+    /** 有未保存的时段改动：刷新前要拦一下。 */
+    val dirty: Boolean = false,
 )
 
 class SchedulesViewModel(
@@ -65,8 +67,12 @@ class SchedulesViewModel(
     }
 
     fun refresh() {
+        if (_state.value.loading.not() && _state.value.dirty) {
+            _message.value = "dirty"
+            return
+        }
         viewModelScope.launch {
-            _state.value = _state.value.copy(loading = true, error = null)
+            _state.value = _state.value.copy(loading = true, error = null, dirty = false)
             repository.deviceDetail(deviceId)
                 .onSuccess { (_, loaded) ->
                     policy = loaded
@@ -205,7 +211,7 @@ class SchedulesViewModel(
                 .onSuccess {
                     policy = it
                     _message.value = "ok"
-                    _state.value = _state.value.copy(windows = it.schedules, saving = false)
+                    _state.value = _state.value.copy(windows = it.schedules, saving = false, dirty = false)
                 }
                 .onFailure {
                     _message.value = "fail"
@@ -221,7 +227,7 @@ class SchedulesViewModel(
     private fun updateDraft(block: (ScheduleDraft) -> ScheduleDraft) {
         val current = _state.value
         val draft = current.draft ?: return
-        _state.value = current.copy(draft = block(draft), invalid = null)
+        _state.value = current.copy(draft = block(draft), invalid = null, dirty = true)
     }
 
     companion object {

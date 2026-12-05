@@ -28,6 +28,8 @@ sealed interface RulesUiState {
         val rules: List<AppRule>,
         val saving: Boolean = false,
         val candidates: List<RuleCandidate> = emptyList(),
+        /** 有未保存的规则改动：刷新前要拦一下。 */
+        val dirty: Boolean = false,
     ) : RulesUiState
 
     data object Empty : RulesUiState
@@ -53,6 +55,10 @@ class RulesViewModel(
     }
 
     fun refresh() {
+        if ((_state.value as? RulesUiState.Content)?.dirty == true) {
+            _savedMessage.value = "dirty"
+            return
+        }
         viewModelScope.launch {
             _state.value = RulesUiState.Loading
             repository.deviceDetail(deviceId)
@@ -80,13 +86,14 @@ class RulesViewModel(
         _state.value = current.copy(
             rules = current.rules + AppRule(pkg, label, 0, false),
             candidates = current.candidates.filterNot { it.pkg == pkg },
+            dirty = true,
         )
     }
 
     fun toggleLocked(pkg: String, locked: Boolean) {
         val current = _state.value as? RulesUiState.Content ?: return
         val updated = current.rules.map { if (it.pkg == pkg) it.copy(locked = locked) else it }
-        _state.value = current.copy(rules = updated)
+        _state.value = current.copy(rules = updated, dirty = true)
     }
 
     fun changeLimit(pkg: String, delta: Int) {
@@ -98,7 +105,7 @@ class RulesViewModel(
                 it
             }
         }
-        _state.value = current.copy(rules = updated)
+        _state.value = current.copy(rules = updated, dirty = true)
     }
 
     fun save() {

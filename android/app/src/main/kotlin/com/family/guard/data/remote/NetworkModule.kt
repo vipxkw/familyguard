@@ -1,6 +1,7 @@
 package com.family.guard.data.remote
 
 import com.jakewharton.retrofit2.converter.kotlinx.serialization.asConverterFactory
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -26,6 +27,19 @@ object NetworkModule {
             .addInterceptor(
                 HttpLoggingInterceptor().apply { level = HttpLoggingInterceptor.Level.BASIC }
             )
+            .addInterceptor { chain ->
+                val response = chain.proceed(chain.request())
+                // 家长令牌过期（30 天 / 服务端换 Secret）：清掉本地令牌，
+                // ParentApp 监听到令牌消失会退回登录页，而不是让页面一直显示 HTTP 401
+                if (response.code == 401 &&
+                    chain.request().url.encodedPath.startsWith("/api/devices")
+                ) {
+                    runBlocking {
+                        runCatching { com.family.guard.di.ServiceLocator.policyStore.clearParent() }
+                    }
+                }
+                response
+            }
             .build()
     }
 

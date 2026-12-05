@@ -55,6 +55,18 @@ class PolicyStore(context: Context) {
         appContext.dataStore.edit { it[KEY_CHILD_MODE] = mode }
     }
 
+    /**
+     * 是否隐藏桌面图标。
+     *
+     * 隐藏后入口改成「拨号盘输入 ##管控密码##」，由无障碍服务识别。
+     * 这个值要和组件状态一起看：偏好是"家长的意愿"，组件状态是"实际有没有隐藏"。
+     */
+    suspend fun hideIcon(): Boolean = appContext.dataStore.data.first()[KEY_HIDE_ICON] ?: false
+
+    suspend fun saveHideIcon(hidden: Boolean) {
+        appContext.dataStore.edit { it[KEY_HIDE_ICON] = hidden }
+    }
+
     /** 用户是否给过 root 授权：记住它，重启后不必再弹一次 su 授权框。 */
     suspend fun rootGranted(): Boolean = appContext.dataStore.data.first()[KEY_ROOT_GRANTED] ?: false
 
@@ -208,6 +220,7 @@ class PolicyStore(context: Context) {
         private val KEY_INSTALL_ID = stringPreferencesKey("install_id")
         private val KEY_CHILD_MODE = stringPreferencesKey("child_mode")
         private val KEY_ROOT_GRANTED = booleanPreferencesKey("root_granted")
+        private val KEY_HIDE_ICON = booleanPreferencesKey("hide_icon")
 
         /** 记录我们主动暂停过的包名，解锁时据此恢复，避免误伤其他应用。 */
         private val KEY_SUSPENDED = stringSetPreferencesKey("suspended_pkgs")

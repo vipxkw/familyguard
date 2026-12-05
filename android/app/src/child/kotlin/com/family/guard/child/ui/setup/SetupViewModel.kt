@@ -36,6 +36,8 @@ data class PermissionState(
     val selectedMode: GuardMode? = null,
     /** 家长是否已经解除管控：界面据此显示「已关闭」，而不是装作还在正常管控。 */
     val released: Boolean = false,
+    /** 是否隐藏桌面图标（入口改为拨号 ##密码##）。 */
+    val hideIcon: Boolean = false,
 )
 
 /** 解除管控后的结果，用来告诉用户还有哪一步需要手动做。 */
@@ -90,6 +92,7 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
                     root = RootShell.cachedAvailable(),
                     suPresent = withContext(Dispatchers.IO) { RootShell.hasSuBinary() },
                     modeLabel = GuardRuntime.mode.value.name,
+                    hideIcon = runCatching { ServiceLocator.policyStore.hideIcon() }.getOrDefault(false),
                     selectedMode = selected,
                     released = released,
                 )
@@ -102,6 +105,15 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
             }.onFailure { throwable ->
                 _state.value = SetupUiState.Error(throwable.message.orEmpty())
             }
+        }
+    }
+
+    /** 隐藏 / 恢复桌面图标。隐藏后入口是拨号盘 ##管控密码##。 */
+    fun setHideIcon(hidden: Boolean) {
+        viewModelScope.launch {
+            runCatching { ServiceLocator.policyStore.saveHideIcon(hidden) }
+            GuardEnforcer.applyLauncherIcon(getApplication(), hidden)
+            refresh()
         }
     }
 

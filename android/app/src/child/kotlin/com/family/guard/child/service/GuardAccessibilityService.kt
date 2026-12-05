@@ -1,7 +1,9 @@
 package com.family.guard.child.service
 
 import android.accessibilityservice.AccessibilityService
+import android.content.Intent
 import android.view.accessibility.AccessibilityEvent
+import com.family.guard.MainActivity
 import com.family.guard.child.engine.EnforcementState
 import com.family.guard.child.engine.GuardEnforcer
 import com.family.guard.child.engine.GuardRuntime
@@ -35,7 +37,15 @@ class GuardAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
-        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        when (event.eventType) {
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> onWindowChanged(event)
+            // 隐藏图标后，家长从拨号盘输入 ##管控密码## 进来
+            AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> onDialerText(event)
+            else -> Unit
+        }
+    }
+
+    private fun onWindowChanged(event: AccessibilityEvent) {
         // 只有真正在管控时才动作。未激活 / 引导未完成 / 已解除管控时，
         // 连「退出卸载页」这种小动作也不能做，否则用户既关不掉也卸不掉。
         if (!GuardRuntime.canEnforce) return
@@ -54,6 +64,56 @@ class GuardAccessibilityService : AccessibilityService() {
         scope.launch {
             runCatching { GuardEnforcer.handleForeground(pkg) }
         }
+    }
+
+    /**
+     * 拨号盘暗码入口：`##123456##`。
+     *
+     * 隐藏图标后这是家长唯一的入口，所以**不检查 canEnforce**——
+     * 未激活、或家长刚解除管控忘了恢复图标时，也要能进来。
+     * 密码对了才放行，并且直接标记本次会话已解锁，省得再输一次。
+     */
+    private fun onDialerText(event: AccessibilityEvent) {
+        val pkg = event.packageName?.toString() ?: return
+        if (!isDialer(pkg)) return
+        val text = event.text?.joinToString("").orEmpty()
+        val pin = SECRET_CODE.find(text)?.groupValues?.getOrNull(1) ?: return
+
+        val now = System.currentTimeMillis()
+        if (now - lastSecretAt < 2_000L) return
+        lastSecretAt = now
+
+        scope.launch {
+            val policy = runCatching { ServiceLocator.repository.cachedPolicy() }.getOrNull() ?: return@launch
+            if (!runCatching { policy.pinMatches(pin) }.getOrDefault(false)) {
+                // 输错不提示：不给试探者任何反馈，也免得孩子在拨号盘上乱试时看到线索
+                return@launch
+            }
+            GuardRuntime.setParentUnlocked(true)
+            runCatching {
+                val intent = Intent(this@GuardAccessibilityService, MainActivity::class.java).apply {
+                    addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP,
+                    )
+                }
+                startActivity(intent)
+            }
+        }
+    }
+
+    private fun isDialer(pkg: String): Boolean =
+        pkg.contains("dialer", ignoreCase = true) ||
+            pkg == "com.android.contacts" ||
+            pkg == "com.android.phone" ||
+            pkg == "com.miui.dialer"
+
+    private var lastSecretAt = 0L
+
+    private companion object {
+        /** ## 6 位数字 ##：4~8 位都收，兼容家长设置的密码长度。 */
+        val SECRET_CODE = Regex("##(\\d{4,8})##")
     }
 
     private fun isUninstallUi(pkg: String, cls: String): Boolean {

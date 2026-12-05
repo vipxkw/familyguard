@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -24,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -115,8 +117,10 @@ fun SetupScreen(
                 }
 
                 val mode = current.permissions.selectedMode
-                // 有 root（已授权或存在 su）才能一键激活，否则只能复制 adb 命令
-                val ownerCanActivate = current.permissions.root || current.permissions.suPresent
+                // 只看真的拿到了 root 授权。
+                // MIUI 上 /system/bin/su 可能存在但不可用，用「文件存在」判断会让家长
+                // 选到一个永远激活不了的模式，走完向导才发现根本没管控。
+                val ownerCanActivate = current.permissions.root
 
                 item(key = "mode") {
                     SectionCard(title = stringResource(R.string.child_setup_mode_title)) {
@@ -145,7 +149,7 @@ fun SetupScreen(
                                 enabled = ownerCanActivate,
                                 onClick = { viewModel.selectMode(GuardMode.DEVICE_OWNER) },
                             )
-                            val rootUsable = current.permissions.root || current.permissions.suPresent
+                            val rootUsable = current.permissions.root
                             ModeOption(
                                 title = stringResource(R.string.mode_root),
                                 desc = if (rootUsable) {
@@ -157,6 +161,43 @@ fun SetupScreen(
                                 enabled = rootUsable,
                                 onClick = { viewModel.selectMode(GuardMode.ROOT) },
                             )
+                        }
+                    }
+                }
+
+                // 入口与外观：隐藏图标后靠拨号暗码进入
+                item(key = "entry") {
+                    SectionCard(title = stringResource(R.string.child_entry_title)) {
+                        Column {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(R.string.child_hide_icon_title),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.child_hide_icon_desc),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Switch(
+                                    checked = current.permissions.hideIcon,
+                                    onCheckedChange = { viewModel.setHideIcon(it) },
+                                )
+                            }
+                            if (current.permissions.hideIcon) {
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    text = stringResource(R.string.child_hide_icon_hint),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
                         }
                     }
                 }

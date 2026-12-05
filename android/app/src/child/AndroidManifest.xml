@@ -20,6 +20,34 @@
 
     <application tools:ignore="ProtectedPermissions">
 
+        <!--
+            桌面图标挂在这个 alias 上，而不是 MainActivity 本身。
+            家长开启「隐藏图标」时，只要禁用这个 alias 就行：
+            应用与服务照常运行，只是桌面（以及应用列表）里看不到入口。
+            恢复入口：拨号盘输入 ##管控密码##（由无障碍服务识别）。
+        -->
+        <activity
+            android:name=".MainActivity"
+            tools:node="merge">
+            <intent-filter tools:node="remove">
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity-alias
+            android:name=".LauncherEntry"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@drawable/ic_guard"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
         <service
             android:name=".child.service.GuardService"
             android:exported="false"

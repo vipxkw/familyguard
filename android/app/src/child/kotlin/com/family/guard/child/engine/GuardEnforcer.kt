@@ -69,6 +69,47 @@ object GuardEnforcer {
         }
     }
 
+    /**
+     * 显示 / 隐藏桌面图标。
+     *
+     * 图标挂在 manifest 的 `LauncherEntry` 别名上，禁用别名即可把入口从桌面
+     * 与应用列表里拿掉；**不影响常驻服务、无障碍、拦截功能**。
+     * 恢复入口：拨号盘输入 `##管控密码##`（无障碍服务识别）。
+     */
+    fun applyLauncherIcon(context: Context, hidden: Boolean) {
+        // 不能自己拼 "包名.LauncherEntry"：alias 的实际类名用的是 manifest 的 namespace
+        // （com.family.guard.LauncherEntry），而 applicationId 是 com.family.guard.child，
+        // 拼出来的 ComponentName 根本不存在，切换会静默失败。从系统里查最稳。
+        val alias = launcherAlias(context)
+        if (alias == null) {
+            Log.w(TAG, "没找到 LauncherEntry 别名，跳过图标切换")
+            return
+        }
+        runCatching {
+            context.packageManager.setComponentEnabledSetting(
+                alias,
+                if (hidden) {
+                    android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                } else {
+                    android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                },
+                android.content.pm.PackageManager.DONT_KILL_APP,
+            )
+            Log.i(TAG, "桌面图标 hidden=$hidden alias=$alias")
+        }.onFailure {
+            Log.w(TAG, "切换桌面图标失败", it)
+        }
+    }
+
+    /** 找出挂在 MainActivity 上的桌面别名（ActivityInfo.targetActivity 非空的那个）。 */
+    private fun launcherAlias(context: Context): ComponentName? = runCatching {
+        val pm = context.packageManager
+        val info = pm.getPackageInfo(context.packageName, android.content.pm.PackageManager.GET_ACTIVITIES)
+        info.activities
+            ?.firstOrNull { it.targetActivity != null && it.name.endsWith("LauncherEntry") }
+            ?.let { ComponentName(it.packageName, it.name) }
+    }.getOrNull()
+
     fun init(context: Context) {
         val app = context.applicationContext
         appContext = app
@@ -86,6 +127,10 @@ object GuardEnforcer {
         // 上一轮进程若在「临时冻结」状态里退出，这里先把它们放出来，
         // 再交给守护循环按最新策略重新判定。
         ChildScope.scope.launch { runCatching { clearStaleLockSuspensions() } }
+        // 每次启动把图标状态与偏好对齐：换机恢复、清数据后都能回到正确状态
+        ChildScope.scope.launch {
+            runCatching { applyLauncherIcon(app, ServiceLocator.policyStore.hideIcon()) }
+        }
         if (created is DeviceOwnerEngine) {
             created.protectFromUninstall(app.packageName, true)
             created.restrictUnknownSources(true)

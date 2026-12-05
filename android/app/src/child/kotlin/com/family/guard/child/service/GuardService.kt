@@ -181,7 +181,9 @@ class GuardService : Service() {
     }
 
     private suspend fun uploadUsage() {
-        val items = UsageTracker.topApps(this, 20).map { UsageItemDto(it.pkg, it.label, it.minutes) }
+        // 上报的用量也要扣掉宵禁时段，否则家长端看到的「今日用量」会比实际可用时长多
+        val policy = ServiceLocator.repository.cachedPolicy()
+        val items = UsageTracker.topApps(this, 20, policy).map { UsageItemDto(it.pkg, it.label, it.minutes) }
         ServiceLocator.repository.saveLocalUsage(items)
         val battery = batteryLevel()
         ServiceLocator.repository.uploadUsage(items, battery)

@@ -21,6 +21,8 @@ data class PairRequest(
     val age: Int = 0,
     val grade: Int = 0,
     val installedAt: Long = 0L,
+    /** 设备端稳定安装标识：解绑后重新绑定时服务端据此复用原设备。 */
+    val installId: String = "",
 )
 
 @Serializable

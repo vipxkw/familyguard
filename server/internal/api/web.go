@@ -129,12 +129,15 @@ type eventView struct {
 }
 
 type pageData struct {
-	Site          string
-	Title         string
-	User          string
-	Error         string
-	PairCode      string
-	PairBase      string
+	Site     string
+	Title    string
+	User     string
+	Error    string
+	PairCode string
+	PairBase string
+	// AppStates 把「已安装应用」当前生效的规则翻译成人话（禁用 / 封禁 / 限 N 分 / 不限），
+	// 让页面上的状态和 App 端显示的一致，而不是只有一排看不出结果的动作按钮。
+	AppStates     map[string]string
 	Devices       []deviceView
 	Device        model.Device
 	Policy        model.Policy
@@ -439,6 +442,7 @@ func (s *Server) pageDevice(w http.ResponseWriter, r *http.Request, uid int64) {
 		PinSet:        policy.AppPasswordHash != "" || policy.AppPassword != "",
 		LoggedIn:      true,
 		Apps:          apps,
+		AppStates:     appStates(policy),
 		GradeLabel:    gradeLabel,
 		BankCount:     bankCount,
 		Tab:           tab,
@@ -457,6 +461,23 @@ func (s *Server) pageDevice(w http.ResponseWriter, r *http.Request, uid int64) {
 	if err := s.Templates.tpl.ExecuteTemplate(w, "device.html", data); err != nil {
 		http.Error(w, err.Error(), 500)
 	}
+}
+
+// appStates 把策略翻译成每个应用的当前状态，供列表直接展示。
+// 顺序和判定优先级一致：封禁 > 禁用 > 限时 > 不限。
+func appStates(p model.Policy) map[string]string {
+	out := make(map[string]string, len(p.Rules)+len(p.BlockedPackages))
+	for _, pkg := range p.BlockedPackages {
+		out[pkg] = "封禁"
+	}
+	for _, r := range p.Rules {
+		if r.Locked {
+			out[r.Package] = "禁用"
+		} else if r.DailyLimitMinutes > 0 {
+			out[r.Package] = "限 " + strconv.Itoa(r.DailyLimitMinutes) + " 分"
+		}
+	}
+	return out
 }
 
 /* ---------------- 表单动作 ---------------- */

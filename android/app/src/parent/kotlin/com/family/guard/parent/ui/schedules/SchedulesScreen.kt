@@ -51,6 +51,7 @@ import com.family.guard.ui.components.localizedError
 import com.family.guard.ui.components.IosPrimaryButton
 import com.family.guard.ui.components.IosSecondaryButton
 import com.family.guard.ui.components.IosTextField
+import com.family.guard.ui.components.IosTimeField
 import com.family.guard.ui.components.IosChip
 
 private val DAY_LABELS = listOf("一", "二", "三", "四", "五", "六", "日")
@@ -252,18 +253,16 @@ private fun ScheduleEditor(state: SchedulesUiState, viewModel: SchedulesViewMode
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            IosTextField(
+            IosTimeField(
+                label = stringResource(R.string.parent_schedule_start),
                 value = draft.start,
-                onValueChange = viewModel::onStartChange,
-                label = { Text(stringResource(R.string.parent_schedule_start)) },
-                singleLine = true,
+                onChange = viewModel::onStartChange,
                 modifier = Modifier.weight(1f),
             )
-            IosTextField(
+            IosTimeField(
+                label = stringResource(R.string.parent_schedule_end),
                 value = draft.end,
-                onValueChange = viewModel::onEndChange,
-                label = { Text(stringResource(R.string.parent_schedule_end)) },
-                singleLine = true,
+                onChange = viewModel::onEndChange,
                 modifier = Modifier.weight(1f),
             )
         }

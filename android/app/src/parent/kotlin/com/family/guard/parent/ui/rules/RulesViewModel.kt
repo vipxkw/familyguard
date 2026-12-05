@@ -14,12 +14,20 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
+/** 可加入规则的应用（尚未配置规则的那些）。 */
+data class RuleCandidate(
+    val pkg: String,
+    val label: String,
+    val system: Boolean,
+)
+
 sealed interface RulesUiState {
     data object Loading : RulesUiState
 
     data class Content(
         val rules: List<AppRule>,
         val saving: Boolean = false,
+        val candidates: List<RuleCandidate> = emptyList(),
     ) : RulesUiState
 
     data object Empty : RulesUiState
@@ -50,14 +58,29 @@ class RulesViewModel(
             repository.deviceDetail(deviceId)
                 .onSuccess { (_, loaded) ->
                     policy = loaded
-                    _state.value = if (loaded.rules.isEmpty()) {
-                        RulesUiState.Empty
-                    } else {
-                        RulesUiState.Content(loaded.rules)
+                    _state.value = RulesUiState.Content(loaded.rules)
+                    // 已安装应用里挑出还没配规则的，供「添加规则」使用
+                    repository.apps(deviceId).onSuccess { apps ->
+                        val existing = loaded.rules.map { it.pkg }.toSet()
+                        val candidates = apps
+                            .filter { it.pkg !in existing }
+                            .map { RuleCandidate(it.pkg, it.label.ifBlank { it.pkg }, it.system) }
+                        val current = _state.value as? RulesUiState.Content ?: return@onSuccess
+                        _state.value = current.copy(candidates = candidates)
                     }
                 }
                 .onFailure { _state.value = RulesUiState.Error(it.message.orEmpty()) }
         }
+    }
+
+    /** 从已安装应用里新增一条规则（默认不限时、未禁用）。 */
+    fun addRule(pkg: String, label: String) {
+        val current = _state.value as? RulesUiState.Content ?: return
+        if (current.rules.any { it.pkg == pkg }) return
+        _state.value = current.copy(
+            rules = current.rules + AppRule(pkg, label, 0, false),
+            candidates = current.candidates.filterNot { it.pkg == pkg },
+        )
     }
 
     fun toggleLocked(pkg: String, locked: Boolean) {

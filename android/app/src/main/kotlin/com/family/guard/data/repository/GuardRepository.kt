@@ -66,6 +66,7 @@ class GuardRepository(
         installedAt: Long = 0L,
     ): Result<String> = runCatching {
         val base = normalizeBase(server)
+        val installId = store.installId()
         val res = api.pair(
             "$base/api/child/pair",
             PairRequest(
@@ -78,6 +79,7 @@ class GuardRepository(
                 age = profile.age,
                 grade = profile.grade,
                 installedAt = installedAt,
+                installId = installId,
             ),
         )
         store.savePair(base, res.deviceId, res.deviceToken, res.deviceName)

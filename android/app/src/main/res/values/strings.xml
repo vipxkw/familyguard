@@ -100,6 +100,7 @@
     <string name="lock_reason_parent">家长已远程锁定设备</string>
     <string name="lock_reason_schedule">现在是学习/休息时段，只能用允许的应用</string>
     <string name="lock_remaining">今天还可以使用 %1$s</string>
+    <string name="lock_pin_hint">输入家长密码可临时解锁 15 分钟，或点「回桌面」离开</string>
     <string name="lock_pin_label">输入家长密码继续使用</string>
     <string name="lock_pin_error">密码不正确</string>
     <string name="lock_action_home">回到桌面</string>
@@ -162,6 +163,7 @@
     <!-- 家长端 -->
     <string name="parent_login_title">家长端登录</string>
     <string name="parent_login_subtitle">连接你部署的家庭守护服务端</string>
+    <string name="parent_scan_server">扫码填入服务端地址</string>
     <string name="parent_server">服务端地址</string>
     <string name="parent_username">账号</string>
     <string name="parent_password">密码</string>
@@ -199,9 +201,19 @@
     <string name="parent_save_failed">保存失败，请重试</string>
 
     <string name="parent_rules_title">应用规则</string>
-    <string name="parent_rules_empty">还没有应用规则，可在网页端添加</string>
+    <string name="parent_rules_add">添加规则</string>
+    <string name="parent_rules_count_hint">已配置 %1$d 个应用</string>
+    <string name="parent_rules_no_candidate">所有已安装应用都已配置规则</string>
+    <string name="parent_rules_empty">还没有应用规则，点右上角「添加规则」从已安装应用里选</string>
     <string name="parent_rule_locked">禁用此应用</string>
     <string name="parent_rule_minutes">单日限额</string>
+    <string name="parent_app_state_locked">已禁用</string>
+    <string name="parent_app_state_limited">限 %1$d 分钟</string>
+    <string name="parent_app_action_disable">禁用</string>
+    <string name="parent_app_action_enable">启用</string>
+    <string name="parent_app_action_limit">设置时长</string>
+    <string name="parent_app_limit_title">每日可用时长</string>
+    <string name="parent_minutes_option">%1$d 分钟</string>
     <string name="parent_rule_unlimited">不限</string>
     <string name="parent_rule_minutes_value">%1$d 分钟</string>
     <string name="parent_minutes_short">%1$d 分</string>

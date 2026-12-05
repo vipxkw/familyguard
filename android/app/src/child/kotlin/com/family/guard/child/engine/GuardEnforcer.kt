@@ -137,7 +137,7 @@ object GuardEnforcer {
     suspend fun evaluate(pkg: String): Decision {
         val repo = ServiceLocator.repository
         val policy = repo.cachedPolicy()
-        val usage = UsageTracker.snapshot(appContext ?: return Decision(false))
+        val usage = UsageTracker.snapshot(appContext ?: return Decision(false), policy)
         return PolicyEvaluator.evaluate(
             policy = policy,
             usage = usage,

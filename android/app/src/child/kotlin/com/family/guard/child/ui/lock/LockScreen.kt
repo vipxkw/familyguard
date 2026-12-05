@@ -185,9 +185,14 @@ fun LockScreen(
                         Text(stringResource(R.string.lock_action_home))
                     }
                     Spacer(Modifier.height(8.dp))
-                    TextButton(onClick = onDismiss) {
-                        Text(stringResource(R.string.action_close))
-                    }
+                    // 这里刻意不提供「关闭」：拦截页必须靠家长密码或答题解除，
+                    // 否则孩子点一下就能绕过管控。
+                    Text(
+                        text = stringResource(R.string.lock_pin_hint),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
                 }
             }
         }

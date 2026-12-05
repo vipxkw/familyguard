@@ -100,6 +100,11 @@ class AppListViewModel(
         update { rows -> rows.map { if (it.pkg == pkg) it.copy(locked = locked) else it } }
     }
 
+    /** 直接设定某个应用的每日额度（0 = 不限），供时长选择弹窗调用。 */
+    fun setLimit(pkg: String, minutes: Int) {
+        update { rows -> rows.map { if (it.pkg == pkg) it.copy(limitMinutes = minutes) else it } }
+    }
+
     fun cycleLimit(pkg: String) {
         val steps = listOf(0, 30, 60, 120)
         update { rows ->

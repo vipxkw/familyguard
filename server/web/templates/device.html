@@ -81,7 +81,12 @@
           <p class="truncate text-sm">{{if .Label}}{{.Label}}{{else}}{{.Package}}{{end}}</p>
           <p class="truncate text-[11px] text-slate-400">{{.Package}}{{if .InstalledAt}} · 装于 {{datetime .InstalledAt}}{{end}}</p>
         </div>
-        <div class="flex shrink-0 items-center gap-1">
+        <div class="flex shrink-0 items-center gap-1.5">
+          {{with index $.AppStates .Package}}
+          <span class="app-state {{if eq . "禁用"}}bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300{{else if eq . "封禁"}}bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300{{else}}bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300{{end}}">{{.}}</span>
+          {{else}}
+          <span class="app-state bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">不限</span>
+          {{end}}
           <form method="post" action="/devices/{{$.Device.ID}}/apps/rule">
             <input type="hidden" name="pkg" value="{{.Package}}">
             <input type="hidden" name="label" value="{{.Label}}">
@@ -108,7 +113,7 @@
             <input type="hidden" name="label" value="{{.Label}}">
             <input type="hidden" name="appType" value="{{$.AppType}}">
             <input type="hidden" name="appPage" value="{{$.AppPage}}">
-            <button name="action" value="clear" class="rounded-lg border border-slate-200 px-2 py-1 text-[11px] text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800">清除</button>
+            <button name="action" value="clear" class="rounded-lg border border-slate-200 px-2 py-1 text-[11px] text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800">恢复不限</button>
           </form>
         </div>
       </div>
@@ -160,9 +165,9 @@
             <span class="block text-sm font-medium">答题奖励</span>
             <span class="mt-1 block text-xs text-slate-500 dark:text-slate-400">时长用完后答对题目可以继续使用，避免一刀切锁死。</span>
           </span>
-          <input type="checkbox" name="quizEnabled" data-toggle="quizField" class="peer sr-only"
+          <input type="checkbox" name="quizEnabled" data-toggle="quizField" class="sr-only"
             {{if .Policy.QuizEnabled}}checked{{end}}>
-          <span class="relative mt-0.5 h-6 w-11 shrink-0 rounded-full bg-slate-300 transition peer-checked:bg-indigo-600 dark:bg-slate-700 after:absolute after:left-0.5 after:top-0.5 after:size-5 after:rounded-full after:bg-white after:shadow after:transition-transform after:content-[''] peer-checked:after:translate-x-5"></span>
+          <span class="ios-switch" data-on="{{if .Policy.QuizEnabled}}true{{else}}false{{end}}" aria-hidden="true"></span>
         </label>
         <div id="quizField" class="mt-4 hidden">
           <label class="block text-sm">
@@ -179,9 +184,9 @@
             <span class="block text-sm font-medium">宵禁</span>
             <span class="mt-1 block text-xs text-slate-500 dark:text-slate-400">到点后除白名单外全部锁屏，次日自动解除。</span>
           </span>
-          <input type="checkbox" name="bedtimeEnabled" data-toggle="bedtimeField" class="peer sr-only"
+          <input type="checkbox" name="bedtimeEnabled" data-toggle="bedtimeField" class="sr-only"
             {{if .Policy.BedtimeStart}}checked{{end}}>
-          <span class="relative mt-0.5 h-6 w-11 shrink-0 rounded-full bg-slate-300 transition peer-checked:bg-indigo-600 dark:bg-slate-700 after:absolute after:left-0.5 after:top-0.5 after:size-5 after:rounded-full after:bg-white after:shadow after:transition-transform after:content-[''] peer-checked:after:translate-x-5"></span>
+          <span class="ios-switch" data-on="{{if .Policy.BedtimeStart}}true{{else}}false{{end}}" aria-hidden="true"></span>
         </label>
         <div id="bedtimeField" class="mt-4 hidden grid gap-3 sm:grid-cols-2">
           <label class="block text-sm">
@@ -427,9 +432,13 @@
   // 答题奖励 / 宵禁：开关打开才显示对应设置项
   Array.prototype.forEach.call(document.querySelectorAll('[data-toggle]'), function (cb) {
     var target = document.getElementById(cb.getAttribute('data-toggle'));
-    if (!target) return;
-    var sync = function () { target.classList.toggle('hidden', !cb.checked); };
+    var knob = cb.parentElement.querySelector('.ios-switch');
+    var sync = function () {
+      if (target) target.classList.toggle('hidden', !cb.checked);
+      if (knob) knob.setAttribute('data-on', cb.checked ? 'true' : 'false');
+    };
     cb.addEventListener('change', sync);
+    // 初始状态也要对齐一次：服务端渲染的 checked 与 data-on 必须一致
     sync();
   });
 

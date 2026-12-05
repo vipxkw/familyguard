@@ -32,6 +32,12 @@ import com.family.guard.ui.components.ErrorState
 import com.family.guard.ui.components.LoadingState
 import com.family.guard.ui.components.IosPrimaryButton
 import com.family.guard.ui.components.IosTextField
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.ui.platform.LocalContext
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
+import android.widget.Toast
+import com.family.guard.ui.components.IosSecondaryButton
 
 @Composable
 fun LoginScreen(
@@ -39,6 +45,20 @@ fun LoginScreen(
     viewModel: LoginViewModel = viewModel(factory = LoginViewModel.factory()),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    // 扫控制台的配对二维码，只取里面的服务端地址，省得家长手输 IP
+    val scanLauncher = rememberLauncherForActivityResult(contract = ScanContract()) { result ->
+        val text = result.contents?.trim().orEmpty()
+        if (text.isNotEmpty()) {
+            val server = parseServerFromScan(text)
+            if (server != null) {
+                viewModel.onServerChange(server)
+                Toast.makeText(context, "已填入服务端地址", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(context, "无法识别二维码内容", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     Scaffold { padding ->
         when (val current = state) {
@@ -83,6 +103,21 @@ fun LoginScreen(
                     ),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                IosSecondaryButton(
+                    onClick = {
+                        scanLauncher.launch(
+                            ScanOptions().apply {
+                                setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                                setPrompt("对准控制台上的配对二维码")
+                                setBeepEnabled(false)
+                                setOrientationLocked(false)
+                            },
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.parent_scan_server))
+                }
                 IosTextField(
                     value = current.username,
                     onValueChange = viewModel::onUsernameChange,
@@ -133,4 +168,17 @@ fun LoginScreen(
             }
         }
     }
+}
+
+/**
+ * 二维码内容 → 服务端地址。
+ * 控制台二维码是 familyguard://pair?server=http%3A%2F%2F...&code=123456，
+ * 也兼容直接扫到一个 http/https 地址。
+ */
+private fun parseServerFromScan(raw: String): String? {
+    val text = raw.trim()
+    if (text.startsWith("http://") || text.startsWith("https://")) return text
+    if (!text.startsWith("familyguard://", ignoreCase = true)) return null
+    val uri = runCatching { android.net.Uri.parse(text) }.getOrNull() ?: return null
+    return uri.getQueryParameter("server")?.takeIf { it.isNotBlank() }
 }

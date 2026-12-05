@@ -9,6 +9,10 @@ import android.os.Build
 import com.family.guard.domain.model.AppUsageItem
 import com.family.guard.domain.model.UsageSnapshot
 import java.time.LocalDate
+import java.time.LocalTime
+import java.time.LocalDateTime
+import com.family.guard.domain.model.Policy
+import com.family.guard.domain.PolicyEvaluator
 import java.time.ZoneId
 
 /**
@@ -22,26 +26,71 @@ object UsageTracker {
     @Volatile private var cached: UsageSnapshot? = null
 
     /** 扫描全天事件较重，30 秒内复用结果，避免守护轮询造成耗电。 */
-    fun snapshot(context: Context): UsageSnapshot {
+    fun snapshot(context: Context, policy: Policy? = null): UsageSnapshot {
         val now = System.currentTimeMillis()
         val value = cached
         if (value != null && now - cachedAt < CACHE_TTL_MS) return value
-        val fresh = computeSnapshot(context)
+        val fresh = computeSnapshot(context, policy)
         cached = fresh
         cachedAt = now
         return fresh
     }
 
-    private fun computeSnapshot(context: Context): UsageSnapshot {
+    /**
+     * 统计区间要扣掉宵禁时段：宵禁期间本来就不允许使用，
+     * 如果把这期间的 UsageStats 算进当日额度，孩子第二天一开机就没时间可用。
+     */
+    private fun computeSnapshot(context: Context, policy: Policy?): UsageSnapshot {
         val zone = ZoneId.systemDefault()
-        val start = LocalDate.now().atStartOfDay(zone).toInstant().toEpochMilli()
-        val end = System.currentTimeMillis()
+        val now = LocalDateTime.now(zone)
+        val (start, end) = usageWindow(policy, now, zone)
+        if (end <= start) {
+            return UsageSnapshot(now.toLocalDate().toString(), 0, emptyMap())
+        }
         val perApp = aggregate(context, start, end)
-        return UsageSnapshot(LocalDate.now().toString(), perApp.values.sum(), perApp)
+        return UsageSnapshot(now.toLocalDate().toString(), perApp.values.sum(), perApp)
     }
 
-    fun topApps(context: Context, limit: Int = 6): List<AppUsageItem> {
-        val snapshot = snapshot(context)
+    /**
+     * 计算今天「计入额度」的时间窗：
+     * - 宵禁是跨零点窗口（如 21:30–07:00）时，凌晨段还没开始计时，晚间段单独截断到宵禁开始；
+     * - 白天则从「宵禁结束」或「零点」算起。
+     */
+    private fun usageWindow(
+        policy: Policy?,
+        now: LocalDateTime,
+        zone: ZoneId,
+    ): Pair<Long, Long> {
+        val dayStart = now.toLocalDate().atStartOfDay()
+        val endMs = now.atZone(zone).toInstant().toEpochMilli()
+        if (policy == null || policy.bedtimeStart.isBlank() || policy.bedtimeEnd.isBlank()) {
+            return dayStart.atZone(zone).toInstant().toEpochMilli() to endMs
+        }
+        val startT = PolicyEvaluator.parseTime(policy.bedtimeStart, LocalTime.of(21, 30))
+        val endT = PolicyEvaluator.parseTime(policy.bedtimeEnd, LocalTime.of(7, 0))
+        val nowT = now.toLocalTime()
+        val inBedtime = PolicyEvaluator.isBedtime(policy, nowT)
+        val crossMidnight = startT.isAfter(endT)
+
+        if (inBedtime) {
+            return if (crossMidnight && nowT.isBefore(endT)) {
+                // 凌晨段：今天还没开始计
+                endMs to endMs
+            } else {
+                // 晚间段：只算到宵禁开始
+                dayStart.atZone(zone).toInstant().toEpochMilli() to
+                    now.toLocalDate().atTime(startT).atZone(zone).toInstant().toEpochMilli()
+            }
+        }
+        if (crossMidnight && nowT.isBefore(startT)) {
+            val from = now.toLocalDate().atTime(endT).atZone(zone).toInstant().toEpochMilli()
+            return from to endMs
+        }
+        return dayStart.atZone(zone).toInstant().toEpochMilli() to endMs
+    }
+
+    fun topApps(context: Context, limit: Int = 6, policy: Policy? = null): List<AppUsageItem> {
+        val snapshot = snapshot(context, policy)
         return snapshot.perApp.entries
             .sortedByDescending { it.value }
             .take(limit)

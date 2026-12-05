@@ -62,6 +62,28 @@ class PolicyStore(context: Context) {
      * 只写引导完成标记。引导完成不该依赖网络：上传资料失败时也要记住已经走完流程，
      * 否则常驻服务下一次读偏好会把状态改回「未完成引导」，管控随之停摆。
      */
+    /**
+     * 设备安装标识：优先用系统 ANDROID_ID（同一台机重装后仍然相同），
+     * 取不到时退化为随机 UUID。持久化在 DataStore，配对时随请求上报。
+     */
+    suspend fun installId(): String {
+        val existing = appContext.dataStore.data.first()[KEY_INSTALL_ID]
+        if (!existing.isNullOrBlank()) return existing
+        val androidId = runCatching {
+            android.provider.Settings.Secure.getString(
+                appContext.contentResolver,
+                android.provider.Settings.Secure.ANDROID_ID,
+            )
+        }.getOrNull()
+        val value = if (!androidId.isNullOrBlank()) {
+            "a-" + androidId
+        } else {
+            "r-" + java.util.UUID.randomUUID().toString()
+        }
+        appContext.dataStore.edit { it[KEY_INSTALL_ID] = value }
+        return value
+    }
+
     suspend fun setOnboarded(value: Boolean) {
         appContext.dataStore.edit { it[KEY_ONBOARDED] = value }
     }
@@ -152,6 +174,7 @@ class PolicyStore(context: Context) {
         private val KEY_CHILD_AGE = intPreferencesKey("child_age")
         private val KEY_CHILD_GRADE = intPreferencesKey("child_grade")
         private val KEY_ONBOARDED = booleanPreferencesKey("onboarded")
+        private val KEY_INSTALL_ID = stringPreferencesKey("install_id")
         private val KEY_CHILD_MODE = stringPreferencesKey("child_mode")
         private val KEY_ROOT_GRANTED = booleanPreferencesKey("root_granted")
     }

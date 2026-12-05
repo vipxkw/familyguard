@@ -313,6 +313,9 @@ func (s *Server) handlePair(w http.ResponseWriter, r *http.Request) {
 		Age         int    `json:"age"`
 		Grade       int    `json:"grade"`
 		InstalledAt int64  `json:"installedAt"`
+		// InstallID 是设备端的稳定安装标识（首次启动生成并持久化）。
+		// 解绑后重新绑定 / 重装再配对时用它复用原设备，避免列表里出现重复设备。
+		InstallID string `json:"installId"`
 	}
 	if err := decode(r, &req); err != nil {
 		writeError(w, 400, "请求格式错误")
@@ -327,10 +330,41 @@ func (s *Server) handlePair(w http.ResponseWriter, r *http.Request) {
 	if name == "" {
 		name = "孩子的手机"
 	}
+	installID := strings.TrimSpace(req.InstallID)
+
+	// 同一账号 + 同一安装标识 = 同一台设备：换发令牌而不是新建，
+	// 策略和用量历史都保留，家长端列表也不会多出一台重复设备。
+	if installID != "" {
+		if existing, err := s.Store.DeviceByInstall(uid, installID); err == nil && existing.ID != "" {
+			token, err := s.Store.RebindDevice(existing.ID, name, req.Model, req.SDK)
+			if err != nil {
+				writeError(w, 500, "重新绑定失败")
+				return
+			}
+			if req.ChildName != "" || req.Age > 0 || req.Grade > 0 {
+				_ = s.Store.UpdateDeviceProfile(existing.ID, req.ChildName, req.Age, clampGrade(req.Grade))
+			}
+			_ = s.Store.SetAppInstalledAt(existing.ID, req.InstalledAt)
+			s.Store.TouchDevice(existing.ID, req.Battery)
+			s.Store.AddEvent(existing.ID, "pair", "", "设备重新绑定（沿用原设备）")
+			s.Store.Audit("device", "pair_rebind", name, req.Model, clientIP(r))
+			writeJSON(w, 200, map[string]any{
+				"deviceId":    existing.ID,
+				"deviceToken": token,
+				"deviceName":  existing.Name,
+				"rebound":     true,
+			})
+			return
+		}
+	}
+
 	dev, token, err := s.Store.CreateDevice(uid, name, req.Model, req.SDK)
 	if err != nil {
 		writeError(w, 500, "创建设备失败")
 		return
+	}
+	if installID != "" {
+		_ = s.Store.SetInstallID(dev.ID, installID)
 	}
 	if req.ChildName != "" || req.Age > 0 || req.Grade > 0 {
 		_ = s.Store.UpdateDeviceProfile(dev.ID, req.ChildName, req.Age, clampGrade(req.Grade))

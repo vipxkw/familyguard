@@ -42,6 +42,14 @@ import com.family.guard.ui.components.localizedError
 import com.family.guard.ui.components.IosPrimaryButton
 import com.family.guard.ui.components.IosSecondaryButton
 import com.family.guard.ui.components.IosSwitch
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.graphics.Color
 
 @Composable
 fun RulesScreen(
@@ -52,6 +60,7 @@ fun RulesScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val message by viewModel.savedMessage.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    var showPicker by remember { mutableStateOf(false) }
     val savedText = stringResource(R.string.parent_save_success)
     val failedText = stringResource(R.string.parent_save_failed)
 
@@ -84,11 +93,32 @@ fun RulesScreen(
                 )
                 is RulesUiState.Empty -> EmptyState(stringResource(R.string.parent_rules_empty))
                 is RulesUiState.Content -> Column(modifier = Modifier.fillMaxSize()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.parent_rules_count_hint, current.rules.size),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IosSecondaryButton(onClick = { showPicker = true }) {
+                            Text(stringResource(R.string.parent_rules_add))
+                        }
+                    }
                     LazyColumn(
                         modifier = Modifier.weight(1f),
                         contentPadding = PaddingValues(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                        if (current.rules.isEmpty()) {
+                            item(key = "empty") {
+                                EmptyState(stringResource(R.string.parent_rules_empty))
+                            }
+                        }
                         items(current.rules, key = { it.pkg }) { rule ->
                             Card(modifier = Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(16.dp)) {
@@ -170,5 +200,47 @@ fun RulesScreen(
                 }
             }
         }
+    }
+
+    if (showPicker) {
+        val candidates = (state as? RulesUiState.Content)?.candidates.orEmpty()
+        AlertDialog(
+            onDismissRequest = { showPicker = false },
+            shape = RoundedCornerShape(14.dp),
+            title = { Text(stringResource(R.string.parent_rules_add)) },
+            text = {
+                if (candidates.isEmpty()) {
+                    Text(stringResource(R.string.parent_rules_no_candidate))
+                } else {
+                    LazyColumn(modifier = Modifier.heightIn(max = 380.dp)) {
+                        items(candidates, key = { it.pkg }) { app ->
+                            Surface(
+                                onClick = {
+                                    viewModel.addRule(app.pkg, app.label)
+                                    showPicker = false
+                                },
+                                color = Color.Transparent,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(Modifier.padding(vertical = 10.dp)) {
+                                    Text(app.label, style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        text = app.pkg,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showPicker = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
     }
 }

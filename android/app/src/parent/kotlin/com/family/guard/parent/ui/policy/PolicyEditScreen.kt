@@ -49,6 +49,7 @@ import com.family.guard.ui.components.IosPrimaryButton
 import com.family.guard.ui.components.IosSecondaryButton
 import com.family.guard.ui.components.IosTextField
 import com.family.guard.ui.components.IosSwitch
+import com.family.guard.ui.components.IosTimeField
 
 @Composable
 fun PolicyEditScreen(
@@ -156,18 +157,16 @@ fun PolicyEditScreen(
                                 if (current.bedtimeEnabled) {
                                     Spacer(Modifier.height(12.dp))
                                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        IosTextField(
+                                        IosTimeField(
+                                            label = stringResource(R.string.parent_bedtime_start_label),
                                             value = current.bedtimeStart,
-                                            onValueChange = viewModel::onBedtimeStartChange,
-                                            label = { Text(stringResource(R.string.parent_bedtime_start_label)) },
-                                            singleLine = true,
+                                            onChange = viewModel::onBedtimeStartChange,
                                             modifier = Modifier.weight(1f),
                                         )
-                                        IosTextField(
+                                        IosTimeField(
+                                            label = stringResource(R.string.parent_bedtime_end_label),
                                             value = current.bedtimeEnd,
-                                            onValueChange = viewModel::onBedtimeEndChange,
-                                            label = { Text(stringResource(R.string.parent_bedtime_end_label)) },
-                                            singleLine = true,
+                                            onChange = viewModel::onBedtimeEndChange,
                                             modifier = Modifier.weight(1f),
                                         )
                                     }

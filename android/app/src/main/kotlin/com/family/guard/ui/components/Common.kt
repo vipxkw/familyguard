@@ -49,6 +49,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.family.guard.R
 import com.family.guard.ui.theme.IosColors
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.window.Dialog
 
 /* ------------------------------------------------------------------
  * iOS 风格基础组件。统一 Ios 前缀，和 Material 原生组件区分；
@@ -295,6 +303,79 @@ fun IosSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?) {
             uncheckedBorderColor = Color.Transparent,
         ),
     )
+}
+
+/**
+ * 时间选择字段：点了弹系统风格的时间轮盘，不用手输「21:30」。
+ * 值统一为 HH:mm 字符串，和策略字段一致。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun IosTimeField(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    var showDialog by remember { mutableStateOf(false) }
+    Surface(
+        onClick = { if (enabled) showDialog = true },
+        enabled = enabled,
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        modifier = modifier,
+    ) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(text = value, style = MaterialTheme.typography.bodyLarge)
+        }
+    }
+
+    if (showDialog) {
+        val parts = value.split(":")
+        val hour = parts.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: 21
+        val minute = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: 30
+        val state = rememberTimePickerState(initialHour = hour, initialMinute = minute, is24Hour = true)
+        Dialog(onDismissRequest = { showDialog = false }) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 0.dp,
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(text = label, style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(12.dp))
+                    TimePicker(state = state)
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        TextButton(onClick = { showDialog = false }) {
+                            Text(stringResource(R.string.action_cancel))
+                        }
+                        TextButton(
+                            onClick = {
+                                onChange("%02d:%02d".format(state.hour, state.minute))
+                                showDialog = false
+                            },
+                        ) {
+                            Text(stringResource(R.string.action_confirm))
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 /* ------------------------------------------------------------------

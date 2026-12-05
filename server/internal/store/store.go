@@ -205,6 +205,8 @@ func (s *Store) migrate() error {
 		{"grade", "INT NOT NULL DEFAULT 0"},
 		{"onboarded", "INT NOT NULL DEFAULT 0"},
 		{"app_installed_at", "BIGINT NOT NULL DEFAULT 0"},
+		// 安装标识：重装/解绑再绑时用同一台设备，避免控制端出现重复设备
+		{"install_id", "VARCHAR(64) NOT NULL DEFAULT ''"},
 	} {
 		if err := s.ensureColumn("devices", col.name, col.ddl); err != nil {
 			return err
@@ -433,6 +435,32 @@ func (s *Store) CreateDevice(userID int64, name, modelName string, sdk int) (mod
 		return model.Device{}, "", err
 	}
 	return dev, token, nil
+}
+
+// DeviceByInstall 按「安装标识 + 账号」找已存在的设备。
+// 控制端解绑后重新绑定、或重装 App 再配对时，用它复用原来那台设备，
+// 而不是每次都在列表里多出一台。
+func (s *Store) DeviceByInstall(userID int64, installID string) (model.Device, error) {
+	return s.scanDevice(s.db.QueryRow(`SELECT id,user_id,name,model,sdk,last_seen,battery,created_at,
+		child_name,age,grade,onboarded,app_installed_at FROM devices
+		WHERE user_id = ? AND install_id = ? ORDER BY created_at DESC LIMIT 1`, userID, installID))
+}
+
+// RebindDevice 复用已有设备：更新名称/机型、换发新令牌、刷新在线时间。
+// 策略与历史用量都保留，家长不用重新配一遍。
+func (s *Store) RebindDevice(devID, name, modelName string, sdk int) (string, error) {
+	token := randomHex(24)
+	_, err := s.db.Exec(`UPDATE devices SET name = ?, model = ?, sdk = ?, token = ?, last_seen = ?
+		WHERE id = ?`, name, modelName, sdk, token, time.Now().Unix(), devID)
+	if err != nil {
+		return "", err
+	}
+	return token, nil
+}
+
+func (s *Store) SetInstallID(devID, installID string) error {
+	_, err := s.db.Exec(`UPDATE devices SET install_id = ? WHERE id = ?`, installID, devID)
+	return err
 }
 
 func (s *Store) DeviceByToken(token string) (model.Device, error) {

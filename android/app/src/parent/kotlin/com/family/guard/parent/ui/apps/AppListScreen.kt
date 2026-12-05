@@ -43,8 +43,17 @@ import com.family.guard.ui.components.localizedError
 import com.family.guard.ui.components.minutesText
 import com.family.guard.ui.components.IosPrimaryButton
 import com.family.guard.ui.components.IosSecondaryButton
+import com.family.guard.ui.components.IosCard
 import com.family.guard.ui.components.IosChip
 import com.family.guard.ui.components.IosSwitch
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.sp
 
 @Composable
 fun AppListScreen(
@@ -55,6 +64,7 @@ fun AppListScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    var limitTarget by remember { mutableStateOf<AppRow?>(null) }
     val savedText = stringResource(R.string.parent_apps_saved)
     val failedText = stringResource(R.string.parent_save_failed)
 
@@ -125,49 +135,80 @@ fun AppListScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         items(current.visibleApps, key = { it.pkg }) { app ->
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Column(Modifier.weight(1f)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text(
-                                                text = app.label,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                            )
-                                            if (app.system) {
-                                                Spacer(Modifier.size(6.dp))
+                            IosCard(contentPadding = PaddingValues(12.dp)) {
+                                Column {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Text(
-                                                    text = stringResource(R.string.parent_apps_system),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    text = app.label,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    maxLines = 1,
                                                 )
+                                                if (app.system) {
+                                                    Spacer(Modifier.size(6.dp))
+                                                    Text(
+                                                        text = stringResource(R.string.parent_apps_system),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
                                             }
+                                            Text(
+                                                text = buildString {
+                                                    append(app.pkg)
+                                                    if (app.installedLabel.isNotBlank()) append(" · 装于 ").append(app.installedLabel)
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                            )
                                         }
+                                        // 当前状态一眼可见，和 Web 端的徽标口径一致
                                         Text(
-                                            text = app.pkg + if (app.installedLabel.isNotBlank()) " · 装于 ${app.installedLabel}" else "",
+                                            text = when {
+                                                app.locked -> stringResource(R.string.parent_app_state_locked)
+                                                app.limitMinutes > 0 -> stringResource(
+                                                    R.string.parent_app_state_limited,
+                                                    app.limitMinutes,
+                                                )
+                                                else -> stringResource(R.string.parent_rule_unlimited)
+                                            },
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
+                                            color = when {
+                                                app.locked -> MaterialTheme.colorScheme.error
+                                                app.limitMinutes > 0 -> MaterialTheme.colorScheme.primary
+                                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
                                         )
                                     }
-                                    IosSecondaryButton(onClick = { viewModel.cycleLimit(app.pkg) }) {
-                                        Text(
-                                            if (app.limitMinutes <= 0) {
-                                                stringResource(R.string.parent_rule_unlimited)
-                                            } else {
-                                                minutesText(app.limitMinutes)
-                                            }
-                                        )
+                                    Spacer(Modifier.height(10.dp))
+                                    // 两个动作按钮，文字直说做什么，不靠开关猜
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        IosSecondaryButton(
+                                            onClick = { viewModel.toggleLocked(app.pkg, !app.locked) },
+                                            modifier = Modifier.weight(1f),
+                                        ) {
+                                            Text(
+                                                if (app.locked) {
+                                                    stringResource(R.string.parent_app_action_enable)
+                                                } else {
+                                                    stringResource(R.string.parent_app_action_disable)
+                                                },
+                                                color = if (app.locked) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.error
+                                                },
+                                            )
+                                        }
+                                        IosSecondaryButton(
+                                            onClick = { limitTarget = app },
+                                            modifier = Modifier.weight(1f),
+                                        ) {
+                                            Text(stringResource(R.string.parent_app_action_limit))
+                                        }
                                     }
-                                    Spacer(Modifier.size(8.dp))
-                                    IosSwitch(
-                                        checked = app.locked,
-                                        onCheckedChange = { viewModel.toggleLocked(app.pkg, it) },
-                                    )
                                 }
                             }
                         }
@@ -190,4 +231,64 @@ fun AppListScreen(
             }
         }
     }
+
+    limitTarget?.let { target ->
+        LimitDialog(
+            current = target.limitMinutes,
+            onDismiss = { limitTarget = null },
+            onPick = { minutes ->
+                viewModel.setLimit(target.pkg, minutes)
+                limitTarget = null
+            },
+        )
+    }
+}
+
+/** 时长选择：不要求家长在输入框里敲数字，点一下就设定。 */
+@Composable
+private fun LimitDialog(current: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
+    val options = listOf(0, 15, 30, 60, 120)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(14.dp),
+        title = { Text(stringResource(R.string.parent_app_limit_title)) },
+        text = {
+            Column {
+                options.forEach { minutes ->
+                    Surface(
+                        onClick = { onPick(minutes) },
+                        color = Color.Transparent,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = if (minutes == 0) {
+                                    stringResource(R.string.parent_rule_unlimited)
+                                } else {
+                                    stringResource(R.string.parent_minutes_option, minutes)
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (minutes == current) {
+                                Text(
+                                    text = "✓",
+                                    color = MaterialTheme.colorScheme.primary,
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+        },
+    )
 }

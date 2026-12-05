@@ -29,6 +29,7 @@ object GuardEnforcer {
     private var appContext: Context? = null
     private var engine: EnforcementEngine? = null
     private var autoOwnerAttempted = false
+    private var lastLockLaunchAt = 0L
     private val suspended = mutableSetOf<String>()
     private var blockedLastHour = mutableMapOf<String, Long>()
 
@@ -169,7 +170,7 @@ object GuardEnforcer {
         )
     }
 
-    suspend fun handleForeground(pkg: String, isNewForeground: Boolean = true) {
+    suspend fun handleForeground(pkg: String) {
         val context = appContext ?: return
         // 未激活、或引导还没走完时只记录前台应用，不拦截、不弹拦截页
         if (!GuardRuntime.canEnforce) {
@@ -178,7 +179,11 @@ object GuardEnforcer {
         }
         val policy = ServiceLocator.repository.cachedPolicy()
         if (isEssential(context, pkg, policy.guardSystem)) {
-            if (GuardRuntime.lockState.value?.pkg == pkg) GuardRuntime.clearLock()
+            // 回到桌面 / 电话 / 本应用这类必要页面：说明孩子已经离开了被拦的应用，
+            // 单应用锁就该解除（重新点开被拦应用时会再拦一次）。
+            // 整机锁定（pkg == "*"）不在此列，它必须靠密码或家长指令解除。
+            val lock = GuardRuntime.lockState.value
+            if (lock != null && lock.pkg != "*") GuardRuntime.clearLock()
             return
         }
         val decision = evaluate(pkg)
@@ -192,10 +197,15 @@ object GuardEnforcer {
         // 孩子根本看不到锁定页，也就没机会输家长密码。
         // 家长的预期是「点开 → 看到锁定页 → 输密码可以用」，所以拦截页才是主手段；
         // 系统级冻结只在识别不到前台时由 reconcileSuspensions 兜底。
-        // 已经为同一个应用、同一个原因弹过拦截页：不要每 5 秒把拦截页重新顶到前台
-        // （否则家长看到的就是「一直让我输密码」）。
+        //
+        // 拦截页**正在显示**时才跳过重复拉起；如果它已经被划掉/被覆盖（lockVisible=false），
+        // 必须重新拉起来，否则孩子把任务一划就能继续玩。
         val current = GuardRuntime.lockState.value
-        if (!isNewForeground && current != null && current.pkg == pkg && current.reason == decision.reason) {
+        if (current != null &&
+            current.pkg == pkg &&
+            current.reason == decision.reason &&
+            GuardRuntime.lockVisible.value
+        ) {
             return
         }
         GuardRuntime.lock(
@@ -469,7 +479,24 @@ object GuardEnforcer {
         }
     }
 
+    /**
+     * 锁还没解除、但拦截页已经不在屏幕上了（被从最近任务划掉、被别的页面盖住、或进程被回收）：
+     * 把它重新拉起来。没有这一步，孩子划掉拦截页就能继续用被拦的应用。
+     */
+    fun reassertLock(context: Context) {
+        if (GuardRuntime.lockState.value == null) return
+        if (GuardRuntime.lockVisible.value) return
+        // 息屏时不折腾：系统会拒绝后台启动 Activity，反复尝试只浪费电
+        val power = context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+        if (power != null && !power.isInteractive) return
+        launchLockScreen(context)
+    }
+
     private fun launchLockScreen(context: Context) {
+        // 节流：拦截页被秒划掉时会连续触发，别一秒拉起好几次
+        val now = System.currentTimeMillis()
+        if (now - lastLockLaunchAt < 800L) return
+        lastLockLaunchAt = now
         val intent = Intent(context, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             putExtra(EXTRA_LOCK, true)

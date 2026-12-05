@@ -25,6 +25,20 @@ object GuardRuntime {
     private val _lockState = MutableStateFlow<LockState?>(null)
     val lockState: StateFlow<LockState?> = _lockState
 
+    /**
+     * 拦截页此刻是否真的显示在屏幕上。
+     *
+     * 只靠 [lockState] 不够：孩子把拦截页从最近任务里划掉，锁状态还在内存里，
+     * 但界面上已经什么都没有了 —— 底下被拦的应用就又能玩了。
+     * 所以由 Activity 的生命周期维护这个标记，服务端据此判断要不要把拦截页重新拉起来。
+     */
+    private val _lockVisible = MutableStateFlow(false)
+    val lockVisible: StateFlow<Boolean> = _lockVisible
+
+    fun setLockVisible(visible: Boolean) {
+        _lockVisible.value = visible
+    }
+
     private val _foregroundPackage = MutableStateFlow<String?>(null)
     val foregroundPackage: StateFlow<String?> = _foregroundPackage
 

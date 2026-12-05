@@ -89,7 +89,9 @@ class GuardService : Service() {
     private suspend fun loop() {
         while (scope.isActive) {
             runCatching { tick() }
-            delay(5_000L)
+            // 有拦截在进行时用更短的间隔：孩子把拦截页从最近任务划掉后要能立刻拉回来，
+            // 5 秒的窗口足够他再玩一会儿了。
+            delay(if (GuardRuntime.lockState.value != null) 1_000L else 5_000L)
         }
     }
 
@@ -120,11 +122,12 @@ class GuardService : Service() {
         // 查询结果为空时退回上一次的已知前台，避免「刚好看不到事件」就整轮跳过判定。
         val detected = UsageTracker.currentForeground(this) ?: GuardRuntime.foregroundPackage.value
         if (detected != null && detected != packageName) {
-            val changed = GuardRuntime.foregroundPackage.value != detected
             GuardRuntime.setForeground(detected)
             // 未激活或引导未完成时只记录前台应用，不做任何拦截
-            if (canEnforce) GuardEnforcer.handleForeground(detected, isNewForeground = changed)
+            if (canEnforce) GuardEnforcer.handleForeground(detected)
         }
+        // 锁还在、但拦截页已经不在屏幕上了（被划掉 / 被切走 / 被系统回收）→ 重新拉起来
+        if (canEnforce) runCatching { GuardEnforcer.reassertLock(this) }
 
         if (now - lastReconcileAt > 30_000L) {
             lastReconcileAt = now

@@ -58,11 +58,20 @@ object LockOverlay {
     private var root: View? = null
     @Volatile
     private var bound: LockState? = null
+    /**
+     * 已经 post 了「要显示」但主线程还没 addView 完成。
+     *
+     * 守护循环 400ms 一跳、reassertLock 每跳都问「拦截面在不在」；
+     * 如果只认 root，这段空窗期会被判成「不在」，于是每跳都再 post 一次 show，
+     * 后一次把前一次刚加上的窗口 remove 掉重新加 —— 屏幕上看就是不停闪烁。
+     */
+    @Volatile
+    private var pending = false
     private var scope: CoroutineScope? = null
     private var pinInput: EditText? = null
     private var errorText: TextView? = null
 
-    val isShowing: Boolean get() = root != null
+    val isShowing: Boolean get() = root != null || pending
 
     /**
      * 显示（或更新）拦截面。返回 false 表示没有悬浮窗权限，调用方应退回 Activity 方案。
@@ -73,19 +82,23 @@ object LockOverlay {
     fun show(context: Context, state: LockState): Boolean {
         val app = context.applicationContext
         if (!Settings.canDrawOverlays(app)) return false
-        val same = root != null && bound?.pkg == state.pkg && bound?.reason == state.reason
+        // 拦截原因没变就只更新文字（应用名/剩余时长会随前台变化），
+        // 不重建窗口：重建一次就是一次 remove+addView，孩子看到的是闪一下。
+        val same = (root != null || pending) && bound?.reason == state.reason
         bound = state
         if (same) {
             main.post { root?.let { applyContent(it, app, state) } }
             return true
         }
+        pending = true
         main.post { showInternal(app, state) }
         return true
     }
 
     private fun showInternal(app: Context, state: LockState) {
+        pending = false
         // post 可能排队多次，落地时再判一次，避免重复 addView
-        if (root != null && bound?.pkg == state.pkg && bound?.reason == state.reason) {
+        if (root != null && bound?.reason == state.reason) {
             root?.let { applyContent(it, app, state) }
             return
         }
@@ -103,6 +116,7 @@ object LockOverlay {
     }
 
     fun hide() {
+        pending = false
         main.post {
             val view = root ?: return@post
             root = null

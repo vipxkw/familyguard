@@ -137,7 +137,26 @@ object UsageTracker {
         }
     }
 
+    /**
+     * 当前默认桌面包名。
+     *
+     * 每 400ms 的守护循环都会用到（判断「回到桌面」算不算离开被拦应用），
+     * 所以缓存住：解析不到时也缓存，避免每个 tick 都去问 PackageManager。
+     */
+    @Volatile
+    private var cachedHome: String? = null
+    @Volatile
+    private var homeResolvedAt = 0L
+
     fun homePackage(context: Context): String? {
+        val now = System.currentTimeMillis()
+        if (now - homeResolvedAt < 60_000L) return cachedHome
+        homeResolvedAt = now
+        cachedHome = resolveHome(context)
+        return cachedHome
+    }
+
+    private fun resolveHome(context: Context): String? {
         return try {
             val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
             val resolve = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

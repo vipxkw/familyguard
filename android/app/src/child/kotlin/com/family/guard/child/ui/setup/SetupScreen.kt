@@ -33,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -133,14 +134,27 @@ fun SetupScreen(
                             )
                             ModeOption(
                                 title = stringResource(R.string.mode_device_owner),
-                                desc = stringResource(R.string.mode_device_owner_desc),
+                                // 没有 root 就装不上设备所有者。之前照样能选中，
+                                // 家长一路走完向导才发现「怎么没管控」——这里直接标成不可用。
+                                desc = if (ownerCanActivate) {
+                                    stringResource(R.string.mode_device_owner_desc)
+                                } else {
+                                    stringResource(R.string.mode_device_owner_unavailable)
+                                },
                                 selected = mode == GuardMode.DEVICE_OWNER,
+                                enabled = ownerCanActivate,
                                 onClick = { viewModel.selectMode(GuardMode.DEVICE_OWNER) },
                             )
+                            val rootUsable = current.permissions.root || current.permissions.suPresent
                             ModeOption(
                                 title = stringResource(R.string.mode_root),
-                                desc = stringResource(R.string.mode_root_desc),
+                                desc = if (rootUsable) {
+                                    stringResource(R.string.mode_root_desc)
+                                } else {
+                                    stringResource(R.string.mode_root_unavailable)
+                                },
                                 selected = mode == GuardMode.ROOT,
+                                enabled = rootUsable,
                                 onClick = { viewModel.selectMode(GuardMode.ROOT) },
                             )
                         }
@@ -386,12 +400,17 @@ private fun ModeOption(
     title: String,
     desc: String,
     selected: Boolean,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .selectable(selected = selected, onClick = onClick),
+            .alpha(if (enabled) 1f else 0.45f)
+            .then(
+                if (enabled) Modifier.selectable(selected = selected, onClick = onClick)
+                else Modifier
+            ),
         colors = CardDefaults.cardColors(
             containerColor = if (selected) {
                 MaterialTheme.colorScheme.primaryContainer

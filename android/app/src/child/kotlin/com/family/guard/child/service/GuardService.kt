@@ -156,7 +156,11 @@ class GuardService : Service() {
         // 而孩子真正在玩的游戏从没被判定过（表现为「超时了还能继续玩」）。
         // 查询结果为空时退回上一次的已知前台，避免「刚好看不到事件」就整轮跳过判定。
         val detected = UsageTracker.currentForeground(this) ?: GuardRuntime.foregroundPackage.value
-        if (detected != null && detected != packageName) {
+        if (detected == packageName) {
+            // 切回我们自己的界面（家长在输密码）：清掉上一次的前台记录，
+            // 否则宵禁会拿着那个过期的包名把输入界面盖住 —— 屏幕一直闪烁
+            if (GuardRuntime.foregroundPackage.value != null) GuardRuntime.setForeground(null)
+        } else if (detected != null) {
             val switched = GuardRuntime.foregroundPackage.value != detected
             GuardRuntime.setForeground(detected)
             // 切到新应用时立刻判定（这是「启动即拦」的关键路径）；
@@ -348,6 +352,12 @@ class GuardService : Service() {
      * 权限都给了但引导没走完时，孩子端已经能管控，只是被闸门挡住，这时说「尚未激活」是错的。
      */
     private fun notifyState(): Int = when {
+        // 无障碍被系统/孩子关掉是最常见的一种「突然不管控」：
+        // 无 root 时应用自己开不回来，必须让家长一眼看到并点进来重开，
+        // 否则通知还写着「未激活」，家长根本不知道要做什么。
+        !GuardRuntime.canEnforce &&
+            !GuardRuntime.activated.value &&
+            !PermissionChecker.isAccessibilityEnabled(this) -> 4
         !GuardRuntime.canEnforce && !GuardRuntime.activated.value -> 2
         !GuardRuntime.canEnforce -> 1
         // 能管控但拿不到前台应用：只能靠冻结兜底，时间限额会失效，必须让家长知道
@@ -387,6 +397,7 @@ class GuardService : Service() {
             0 -> R.string.child_service_text
             1 -> R.string.child_service_text_ready
             3 -> R.string.child_service_text_no_usage
+            4 -> R.string.child_service_text_lost
             else -> R.string.child_service_text_inactive
         }
         return NotificationCompat.Builder(this, CHANNEL_ID)

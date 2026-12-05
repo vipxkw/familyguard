@@ -220,6 +220,9 @@ object GuardEnforcer {
         }
         val policy = ServiceLocator.repository.cachedPolicy()
         if (isEssential(context, pkg, policy.guardSystem)) {
+            // 输入法弹出来只是「在输入」，不是「离开了被拦应用」。
+            // 这里若跟着清锁，家长一点密码框页面就消失 —— 表现为一直闪、密码永远输不完。
+            if (isInputMethod(context, pkg)) return
             // 回到桌面 / 电话 / 本应用这类必要页面：说明孩子已经离开了被拦的应用，
             // 单应用锁就该解除（重新点开被拦应用时会再拦一次）。
             // 整机锁定（pkg == "*"）不在此列，它必须靠密码或家长指令解除。
@@ -552,13 +555,34 @@ object GuardEnforcer {
         }
 
         val nowMs = System.currentTimeMillis()
-        val foreground = GuardRuntime.foregroundPackage.value
-        val foregroundPass = if (foreground.isNullOrBlank()) 0L else
-            ServiceLocator.repository.passUntil(foreground)
+        // 必须用**实时**前台：GuardRuntime.foregroundPackage 可能是几十秒前那个包，
+        // 拿它去锁会让家长正在输密码的界面被一个早已关闭的应用名盖住（屏幕一直闪）。
+        val live = UsageTracker.currentForeground(context)
+        val foreground = live ?: GuardRuntime.foregroundPackage.value
+
+        // 不知道孩子现在开着什么，就别整机盖住：整机锁（pkg="*"）会把桌面一起盖掉，
+        // 孩子连图标都点不到、家长点「回到桌面」也立刻被重新锁住 —— 屏幕一直闪。
+        if (foreground.isNullOrBlank()) return
+        // 在我们自己的界面里（家长正在输密码）绝不弹拦截层，否则永远输不完
+        if (foreground == context.packageName) return
+
+        // 桌面 / 电话 / 输入法 / 本应用不算「在玩应用」。宵禁把桌面盖住的话，
+        // 正确语义是：桌面可以待着，点开应用才拦。
+        if (isEssential(context, foreground, policy.guardSystem)) {
+            // 输入法不算离开：否则家长点密码框就会把宵禁锁清掉，界面反复出现/消失
+            if (isInputMethod(context, foreground)) return
+            if (current?.reason == BlockReason.BEDTIME) GuardRuntime.clearLock()
+            return
+        }
+        // 系统设置/安装器交给 handleForeground 按「系统保护」拦，
+        // 这里不要用宵禁的原因覆盖它，否则家长看不到真实原因
+        if (policy.guardSystem && PolicyEvaluator.isGuardedSystem(foreground)) return
+
+        val foregroundPass = ServiceLocator.repository.passUntil(foreground)
         val pass = maxOf(foregroundPass, ServiceLocator.repository.passUntil(GLOBAL_PASS))
         if (pass > nowMs) return
 
-        val target = foreground?.takeIf { it.isNotBlank() && it != context.packageName } ?: GLOBAL_PASS
+        val target = foreground
         if (current != null && current.pkg == target &&
             current.reason == BlockReason.BEDTIME && isLockUiVisible()
         ) {
@@ -627,7 +651,14 @@ object GuardEnforcer {
     private fun isEssential(context: Context, pkg: String, guardSystem: Boolean): Boolean {
         if (pkg == context.packageName) return true
         if (pkg == "com.android.systemui" || pkg == "android") return true
-        if (pkg == UsageTracker.homePackage(context)) return true
+        val home = UsageTracker.homePackage(context)
+        if (!home.isNullOrBlank() && pkg == home) return true
+        // 兜底：解析默认桌面可能返回 null（没有设置默认桌面、或 ROM 的 HOME
+        // 用的是动态别名），那时桌面会被当成普通应用锁住——孩子连图标都点不到。
+        if (pkg in KNOWN_LAUNCHERS) return true
+        // 输入法一弹出就会成为「前台应用」。不排除的话，家长刚点密码框，
+        // 拦截层立刻用「输入法」这个名字盖回去，输入框失焦 —— 表现就是一直闪、打不完密码。
+        if (isInputMethod(context, pkg)) return true
         if (pkg in ALWAYS_ESSENTIAL) return true
         // 引导没走完（家长正要去授权）时，设置 / 安装器 / 权限控制器必须放行，
         // 否则家长一打开系统设置就被自己的拦截页顶回来，根本没法激活。
@@ -639,6 +670,28 @@ object GuardEnforcer {
         }
         return false
     }
+
+    /** 输入法 / 输入法插件：它们浮在被拦应用之上，是「输入工具」不是「在玩的应用」。 */
+    private fun isInputMethod(context: Context, pkg: String): Boolean {
+        val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE)
+            as? android.view.inputmethod.InputMethodManager ?: return false
+        return runCatching { imm.enabledInputMethodList.any { it.packageName == pkg } }
+            .getOrDefault(false)
+    }
+
+    /** 常见桌面：default launcher 解析不出来时靠这张表兜住，绝不能把桌面锁住。 */
+    private val KNOWN_LAUNCHERS = setOf(
+        "com.miui.home",
+        "com.android.launcher",
+        "com.android.launcher3",
+        "com.google.android.apps.nexuslauncher",
+        "com.huawei.android.launcher",
+        "com.oppo.launcher",
+        "com.bbk.launcher2",
+        "com.sec.android.app.launcher",
+        "com.teslacoilsw.launcher",
+        "com.microsoft.launcher",
+    )
 
     private val ALWAYS_ESSENTIAL = setOf(
         "com.android.dialer",

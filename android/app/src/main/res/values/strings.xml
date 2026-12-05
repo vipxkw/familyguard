@@ -56,6 +56,7 @@
     <string name="child_service_text_inactive">尚未激活管控，完成权限授予后开始生效</string>
     <string name="child_service_text_no_usage">缺少「使用情况」权限，时间限额无法生效</string>
     <string name="child_service_text_ready">权限已就绪，完成设置向导后开始管控</string>
+    <string name="child_service_text_lost">管控已失效：无障碍服务被关闭了，点开重新开启</string>
     <string name="child_not_activated_title">管控尚未激活</string>
     <string name="child_not_activated_hint">还差权限没给全，现在不会拦截任何应用。完成下方检查后立即生效。</string>
     <string name="child_action_activate">去激活</string>
@@ -240,6 +241,8 @@
     <string name="mode_device_owner">设备所有者（最彻底）</string>
     <string name="mode_device_owner_desc">可静默冻结应用、禁止卸载，需用 adb 命令或恢复出厂后激活。</string>
     <string name="mode_root">Root 模式</string>
+    <string name="mode_device_owner_unavailable">需要 root 才能激活；这台设备没有 root，请选「无障碍」</string>
+    <string name="mode_root_unavailable">这台设备没有 root，无法使用该模式</string>
     <string name="mode_root_desc">手机已 root 时可用，直接冻结应用，能力接近设备所有者。</string>
     <string name="perm_root_title">Root 权限</string>
     <string name="perm_root_desc">检测到 su 后自动启用，用于静默冻结应用。</string>

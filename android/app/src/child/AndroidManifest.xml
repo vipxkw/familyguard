@@ -7,6 +7,14 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!--
+        MIUI 在 AOSP 之外单独限制了「从后台启动 Activity」：
+        即使 SYSTEM_ALERT_WINDOW 已授予，它仍会 Abort background activity starts。
+        声明这个权限后，MIUI 的权限管理里会出现「后台弹出界面」开关，家长打开即可。
+    -->
+    <uses-permission
+        android:name="miui.permission.USE_BACKGROUND_START_ACTIVITY"
+        tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- 扫码配对：相机只在用户点「扫码配对」时打开 -->
     <uses-permission android:name="android.permission.CAMERA" />

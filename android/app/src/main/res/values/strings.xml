@@ -114,6 +114,7 @@
     <string name="lock_pin_hint">输入管控密码可临时解锁 %1$d 分钟，或点「回桌面」离开</string>
     <string name="lock_pin_label">输入管控密码继续使用</string>
     <string name="lock_pin_error">密码不正确</string>
+    <string name="lock_key_clear">清空</string>
     <string name="gate_title">需要管控密码</string>
     <string name="gate_desc">受控端的设置与状态只能由家长查看和修改</string>
     <string name="gate_hint">如果忘记了密码，可在网页控制台「时间规则」里重新设置</string>

@@ -7,16 +7,12 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.provider.Settings
-import android.text.InputFilter
-import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
-import android.view.inputmethod.InputMethodManager
 import android.widget.Button
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -68,7 +64,7 @@ object LockOverlay {
     @Volatile
     private var pending = false
     private var scope: CoroutineScope? = null
-    private var pinInput: EditText? = null
+    private var pinValue: StringBuilder? = null
     private var errorText: TextView? = null
 
     val isShowing: Boolean get() = root != null || pending
@@ -121,7 +117,7 @@ object LockOverlay {
             val view = root ?: return@post
             root = null
             bound = null
-            pinInput = null
+            pinValue = null
             errorText = null
             runCatching { windowManager?.removeViewImmediate(view) }
         }
@@ -138,14 +134,17 @@ object LockOverlay {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT,
             type,
-            // 不加 NOT_FOCUSABLE：要能输入密码，也要吞掉后面应用的触摸
+            // 刻意不带 NOT_FOCUSABLE 的反面：拦截面**不抢输入焦点**。
+            // 密码用自带数字键盘输入，不需要系统输入法；一旦让悬浮窗参与 IME，
+            // Android 会反复挂载/卸载输入法（日志里 onCreate/onDestroy 刷屏），
+            // 窗口随之反复 resize —— 这就是「输密码一直闪屏」。
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
             PixelFormat.OPAQUE,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         }
     }
 
@@ -229,22 +228,80 @@ object LockOverlay {
         }
         column.addView(pinLabel)
 
-        val input = EditText(context).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-            filters = arrayOf(InputFilter.LengthFilter(6))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+        val pin = StringBuilder()
+        pinValue = pin
+        val maxDigits = 6
+
+        val display = TextView(context).apply {
+            text = ""
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
             setTextColor(fg)
-            setHintTextColor(subtle)
+            letterSpacing = 0.35f
             gravity = Gravity.CENTER
             setBackground(roundRect(dp(context, 14).toFloat(), 0, fill, dp(context, 1).toFloat(), border))
-            setPadding(dp(context, 16), dp(context, 14), dp(context, 16), dp(context, 14))
+            setPadding(dp(context, 16), dp(context, 16), dp(context, 16), dp(context, 16))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(context, 56),
+            ).apply { topMargin = dp(context, 4) }
+        }
+        column.addView(display)
+
+        // 自带数字键盘：不依赖系统输入法，也就不会有 IME 反复挂载导致的闪屏
+        fun refreshPin() {
+            display.text = if (pin.isEmpty()) "" else "●".repeat(pin.length)
+            errorText?.text = ""
+        }
+        fun press(digit: Char) {
+            if (pin.length >= maxDigits) return
+            pin.append(digit)
+            refreshPin()
+        }
+        fun backspace() {
+            if (pin.isNotEmpty()) pin.deleteCharAt(pin.length - 1)
+            refreshPin()
+        }
+
+        val keypad = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(context, 4) }
+            ).apply { topMargin = dp(context, 10) }
         }
-        pinInput = input
-        column.addView(input)
+        fun keyRow(keys: List<Pair<String, () -> Unit>>) {
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                )
+            }
+            keys.forEach { (label, action) ->
+                val b = Button(context).apply {
+                    text = label
+                    isAllCaps = false
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+                    setTextColor(fg)
+                    setBackground(roundRect(dp(context, 12).toFloat(), 0, fill, 0f, 0))
+                    layoutParams = LinearLayout.LayoutParams(0, dp(context, 52), 1f).apply {
+                        setMargins(dp(context, 4), dp(context, 4), dp(context, 4), dp(context, 4))
+                    }
+                    setOnClickListener { action() }
+                }
+                row.addView(b)
+            }
+            keypad.addView(row)
+        }
+        listOf('1', '2', '3').let { d -> keyRow(d.map { "$it" to { press(it) } }) }
+        listOf('4', '5', '6').let { d -> keyRow(d.map { "$it" to { press(it) } }) }
+        listOf('7', '8', '9').let { d -> keyRow(d.map { "$it" to { press(it) } }) }
+        keyRow(listOf(
+            context.getString(R.string.lock_key_clear) to { pin.clear(); refreshPin() },
+            "0" to { press('0') },
+            "←" to { backspace() },
+        ))
+        column.addView(keypad)
 
         val error = TextView(context).apply {
             text = ""
@@ -335,13 +392,18 @@ object LockOverlay {
         val column = ((view as? FrameLayout)?.getChildAt(0) as? ScrollView)?.getChildAt(0) as? LinearLayout
             ?: return
         // 索引：0 图标 1 标题 2 原因 3 应用名 4 剩余时间
-        (column.getChildAt(2) as? TextView)?.text = reasonText(context, state.reason)
-        (column.getChildAt(3) as? TextView)?.text = context.getString(R.string.child_lock_app, state.label)
-        (column.getChildAt(4) as? TextView)?.text = remainingLine(context, state)
+        // 只在文字真的变了才 setText：守护循环 400ms 一跳，每跳都重设一次会不停重绘
+        fun update(index: Int, value: String) {
+            val tv = column.getChildAt(index) as? TextView ?: return
+            if (tv.text?.toString() != value) tv.text = value
+        }
+        update(2, reasonText(context, state.reason))
+        update(3, context.getString(R.string.child_lock_app, state.label))
+        update(4, remainingLine(context, state))
     }
 
     private fun submitPin(context: Context, state: LockState) {
-        val pin = pinInput?.text?.toString().orEmpty()
+        val pin = pinValue?.toString().orEmpty()
         if (pin.isBlank()) return
         if (scope == null) {
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -352,7 +414,7 @@ object LockOverlay {
             }
             if (policy == null || !policy.pinMatches(pin)) {
                 errorText?.text = context.getString(R.string.lock_pin_error)
-                pinInput?.text?.clear()
+                pinValue?.clear()
                 return@launch
             }
             val key = if (state.globalPass || state.pkg == GuardEnforcer.GLOBAL_PASS) {
@@ -366,12 +428,6 @@ object LockOverlay {
             }
             GuardRuntime.clearLock()
             hide()
-            withContext(Dispatchers.Main) {
-                runCatching {
-                    val ime = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-                    ime?.hideSoftInputFromWindow(pinInput?.windowToken, 0)
-                }
-            }
         }
     }
 

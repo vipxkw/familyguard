@@ -51,6 +51,11 @@ class GuardService : Service() {
     private var lastNotifyState = -1
     /** 系统级冻结的同步间隔：策略一变就能在 30 秒内反映到系统上。 */
     private var lastReconcileAt = 0L
+    /** 上一次做完整策略判定的时间；同一应用停留期间不必每轮都评估。 */
+    private var lastEvalAt = 0L
+    /** 无障碍是否就绪（每 10 秒在 refreshGates 里刷新），决定轮询频率。 */
+    @Volatile
+    private var accessibilityReady = false
 
     override fun onCreate() {
         super.onCreate()
@@ -89,10 +94,28 @@ class GuardService : Service() {
     private suspend fun loop() {
         while (scope.isActive) {
             runCatching { tick() }
-            // 有拦截在进行时用更短的间隔：孩子把拦截页从最近任务划掉后要能立刻拉回来，
-            // 5 秒的窗口足够他再玩一会儿了。
-            delay(if (GuardRuntime.lockState.value != null) 1_000L else 5_000L)
+            delay(loopInterval())
         }
+    }
+
+    /**
+     * 轮询间隔要分情况：
+     * - 无障碍服务开着：事件会主动送过来，1.5 秒兜一次就够，最省电；
+     * - 没开无障碍、亮屏且在管控：400ms。这是「启动即拦」的下限——一次 queryEvents 只是
+     *   几毫秒的 binder 调用，2~3 次/秒几乎不影响电量，而 5 秒的间隔够孩子先玩一会儿；
+     * - 息屏 / 未激活 / 已有拦截页在显示：1~5 秒，省电优先。
+     */
+    private fun loopInterval(): Long {
+        if (!GuardRuntime.canEnforce) return 5_000L
+        if (!isScreenOn()) return 5_000L
+        if (accessibilityReady) return 1_500L
+        if (GuardRuntime.lockState.value != null) return 800L
+        return 400L
+    }
+
+    private fun isScreenOn(): Boolean {
+        val power = getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager ?: return true
+        return power.isInteractive
     }
 
     private suspend fun tick() {
@@ -122,9 +145,14 @@ class GuardService : Service() {
         // 查询结果为空时退回上一次的已知前台，避免「刚好看不到事件」就整轮跳过判定。
         val detected = UsageTracker.currentForeground(this) ?: GuardRuntime.foregroundPackage.value
         if (detected != null && detected != packageName) {
+            val switched = GuardRuntime.foregroundPackage.value != detected
             GuardRuntime.setForeground(detected)
-            // 未激活或引导未完成时只记录前台应用，不做任何拦截
-            if (canEnforce) GuardEnforcer.handleForeground(detected)
+            // 切到新应用时立刻判定（这是「启动即拦」的关键路径）；
+            // 同一个应用停留期间每秒复核一次就够，不必每 400ms 全量评估一遍。
+            if (canEnforce && (switched || now - lastEvalAt >= 1_000L)) {
+                lastEvalAt = now
+                GuardEnforcer.handleForeground(detected)
+            }
         }
         // 锁还在、但拦截页已经不在屏幕上了（被划掉 / 被切走 / 被系统回收）→ 重新拉起来
         if (canEnforce) runCatching { GuardEnforcer.reassertLock(this) }
@@ -162,6 +190,7 @@ class GuardService : Service() {
      */
     private suspend fun refreshGates() {
         GuardRuntime.setReleased(EnforcementState.released(this))
+        accessibilityReady = runCatching { PermissionChecker.isAccessibilityEnabled(this) }.getOrDefault(false)
         runCatching {
             GuardRuntime.setOnboarded(ServiceLocator.policyStore.profile().onboarded)
         }

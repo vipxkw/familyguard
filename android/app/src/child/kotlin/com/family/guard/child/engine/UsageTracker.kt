@@ -100,9 +100,14 @@ object UsageTracker {
     fun currentForeground(context: Context): String? {
         val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val end = System.currentTimeMillis()
-        // 窗口取 5 分钟而不是 60 秒：孩子在一个应用里连续玩超过 1 分钟就没有新事件了，
-        // 窗口太短会一直返回 null，调用方就再也不知道当前在前台的是谁——也就拦不住。
-        val events = usm.queryEvents(end - 5 * 60_000L, end)
+        // 先只扫最近 3 秒：亮屏时 400ms 轮询一次，这个窗口通常只有 0~2 条事件，最快最省。
+        // 扫不到再放宽到 5 分钟——同一个应用一直停留时不会再有新事件，靠这个兜住。
+        return lastResumedIn(usm, end - 3_000L, end) ?: lastResumedIn(usm, end - 5 * 60_000L, end)
+    }
+
+    /** 返回窗口内最后一次「界面被唤醒」的包名。 */
+    private fun lastResumedIn(usm: UsageStatsManager, from: Long, to: Long): String? {
+        val events = runCatching { usm.queryEvents(from, to) }.getOrNull() ?: return null
         val event = UsageEvents.Event()
         var lastPackage: String? = null
         var lastTime = 0L

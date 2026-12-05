@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/big"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -395,14 +396,34 @@ func (s *Store) PairCode(userID int64) (string, error) {
 		return "", ErrNotFound
 	}
 	if code == "000000" || code == "" {
-		for i := 0; i < 5; i++ {
-			candidate := fmt.Sprintf("%06d", time.Now().UnixNano()%1000000)
-			if _, err := s.db.Exec(`UPDATE users SET pair_code = ? WHERE id = ?`, candidate, userID); err == nil {
-				return candidate, nil
-			}
-		}
+		return s.RotatePairCode(userID)
 	}
 	return code, nil
+}
+
+// RotatePairCode 换发新的配对码：配对成功后调用，防止一条泄露的旧码被反复使用。
+// 用 crypto/rand 而不是时间戳取模——后者是可预测的。
+func (s *Store) RotatePairCode(userID int64) (string, error) {
+	for i := 0; i < 5; i++ {
+		code, err := randomPairCode()
+		if err != nil {
+			return "", err
+		}
+		// pair_code 有唯一约束，撞码时重试即可
+		if _, err := s.db.Exec(`UPDATE users SET pair_code = ? WHERE id = ?`, code, userID); err == nil {
+			return code, nil
+		}
+	}
+	return "", errors.New("生成配对码失败")
+}
+
+func randomPairCode() (string, error) {
+	max := big.NewInt(1000000)
+	n, err := rand.Int(rand.Reader, max)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%06d", n.Int64()), nil
 }
 
 /* ---------------- 设备 ---------------- */

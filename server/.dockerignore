@@ -2,6 +2,8 @@
 .gitignore
 *.md
 guard-server.exe
+guard-server.exe~
+*.zip
 guard.db
 guard.db-*
 config.json

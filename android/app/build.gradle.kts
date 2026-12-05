@@ -124,4 +124,5 @@ dependencies {
     "parentImplementation"(libs.zxing.embedded)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
+    testImplementation(libs.junit)
 }

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"familyguard/server/internal/config"
@@ -26,6 +27,7 @@ type Server struct {
 	TemplatesDir string
 	Templates    *Templates
 	Hub          *Hub
+	pairLimiter  *pairLimiter
 }
 
 func New(st *store.Store, cfg config.Config, configPath, dataDir, templatesDir, staticDir string) *Server {
@@ -38,10 +40,53 @@ func New(st *store.Store, cfg config.Config, configPath, dataDir, templatesDir, 
 		StaticDir:    staticDir,
 		TemplatesDir: templatesDir,
 		Hub:          NewHub(),
+		pairLimiter:  &pairLimiter{fails: map[string][]int64{}},
 	}
 	_ = os.MkdirAll(s.UploadDir, 0o755)
 	s.Templates = LoadTemplates(cfg.SiteName, templatesDir)
 	return s
+}
+
+// pairLimiter 限制单个 IP 的配对失败次数。
+// 配对码只有 6 位且长期不变，不限速的话一百万次请求就能把陌生设备绑到别人账号上。
+// 内存计数：单实例部署够用；多实例要换成数据库或 Redis。
+type pairLimiter struct {
+	mu    sync.Mutex
+	fails map[string][]int64
+}
+
+const (
+	pairFailWindow = 10 * 60
+	pairFailLimit  = 10
+)
+
+func (l *pairLimiter) blocked(ip string, now int64) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	kept := make([]int64, 0, len(l.fails[ip]))
+	for _, ts := range l.fails[ip] {
+		if now-ts < pairFailWindow {
+			kept = append(kept, ts)
+		}
+	}
+	if len(kept) == 0 {
+		delete(l.fails, ip)
+		return false
+	}
+	l.fails[ip] = kept
+	return len(kept) >= pairFailLimit
+}
+
+func (l *pairLimiter) fail(ip string, now int64) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.fails[ip] = append(l.fails[ip], now)
+}
+
+func (l *pairLimiter) reset(ip string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	delete(l.fails, ip)
 }
 
 func (s *Server) ready() bool { return s.Store != nil }
@@ -349,10 +394,21 @@ func (s *Server) handlePair(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var uid int64
+	ip, now := clientIP(r), time.Now().Unix()
+	if s.pairLimiter.blocked(ip, now) {
+		writeError(w, http.StatusTooManyRequests, "尝试次数过多，请十分钟后再试")
+		return
+	}
 	if err := s.Store.LookupPairCode(req.Code, &uid); err != nil {
+		s.pairLimiter.fail(ip, now)
 		writeError(w, 404, "配对码不正确")
 		return
 	}
+	// 配对成功后换发新码：一条泄露出去的旧码不能再被反复使用
+	defer func() {
+		s.pairLimiter.reset(ip)
+		s.Store.RotatePairCode(uid)
+	}()
 	name := req.Name
 	if name == "" {
 		name = "孩子的手机"

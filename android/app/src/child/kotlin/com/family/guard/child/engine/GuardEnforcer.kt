@@ -39,6 +39,35 @@ object GuardEnforcer {
     private var lastLockLaunchAt = 0L
     private val suspended = mutableSetOf<String>()
     private var blockedLastHour = mutableMapOf<String, Long>()
+    /** 非设备所有者时是否已经试过 setUninstallBlocked（只试一次，失败就不必反复调）。 */
+    private var uninstallBlockTried = false
+
+    /**
+     * 尝试阻止本应用被卸载。
+     *
+     * Android 规定 `setUninstallBlocked` 只有设备所有者 / 配置文件所有者能调；
+     * 无障碍模式在标准 Android 上**没有任何办法真正阻止卸载**，
+     * 只能在卸载确认页按返回键干扰一下。少数 ROM 对已激活的设备管理员放宽了限制，
+     * 所以这里试一次：成功就等于白捡了防卸载，失败就记日志，不给家长虚假承诺。
+     */
+    fun ensureUninstallBlock(context: Context) {
+        if (uninstallBlockTried) return
+        if (PermissionChecker.isDeviceOwner(context)) return
+        uninstallBlockTried = true
+        val ok = runCatching {
+            val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+            dpm.setUninstallBlocked(
+                ComponentName(context, GuardAdminReceiver::class.java),
+                context.packageName,
+                true,
+            )
+        }.isSuccess
+        if (ok) {
+            Log.i(TAG, "已阻止卸载（该 ROM 允许设备管理员阻止自身卸载）")
+        } else {
+            Log.w(TAG, "无法阻止卸载：当前是非设备所有者模式，setUninstallBlocked 被系统拒绝")
+        }
+    }
 
     fun init(context: Context) {
         val app = context.applicationContext

@@ -161,6 +161,16 @@ fun SetupScreen(
                     }
                 }
 
+                if (mode == GuardMode.ACCESSIBILITY) {
+                    item(key = "a11y_uninstall_note") {
+                        Text(
+                            text = stringResource(R.string.mode_accessibility_no_uninstall),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
                 if (mode == null) {
                     item(key = "mode_hint") {
                         Text(

@@ -238,6 +238,9 @@ class GuardService : Service() {
         }
         GuardEnforcer.refreshActivation(this)
 
+        // 非设备所有者时试一次阻止卸载：多数系统会拒绝，个别 ROM 允许
+        runCatching { GuardEnforcer.ensureUninstallBlock(this) }
+
         // 这两行是排障用的：家长反馈「没管控住」时，先看这里——
         // 是没激活、引导没完成、被解除过，还是策略里根本没开宵禁/系统保护。
         Log.i(

@@ -242,6 +242,7 @@
     <string name="mode_device_owner">设备所有者（最彻底）</string>
     <string name="mode_device_owner_desc">可静默冻结应用、禁止卸载，需用 adb 命令或恢复出厂后激活。</string>
     <string name="mode_root">Root 模式</string>
+    <string name="mode_accessibility_no_uninstall">注意：这个模式无法阻止应用被卸载（Android 只允许「设备所有者」阻止卸载）。孩子若在桌面长按图标或设置里卸载，管控会随之消失。</string>
     <string name="mode_device_owner_unavailable">需要 root 才能激活；这台设备没有 root，请选「无障碍」</string>
     <string name="mode_root_unavailable">这台设备没有 root，无法使用该模式</string>
     <string name="mode_root_desc">手机已 root 时可用，直接冻结应用，能力接近设备所有者。</string>

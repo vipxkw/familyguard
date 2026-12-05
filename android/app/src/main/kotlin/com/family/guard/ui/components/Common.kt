@@ -187,9 +187,10 @@ fun IosPrimaryButton(
         shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = Color.White,
+            // 用 onPrimary 而不是写死白色：深色主题下 primary 是浅青，白字几乎看不见
+            contentColor = MaterialTheme.colorScheme.onPrimary,
             disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.32f),
-            disabledContentColor = Color.White.copy(alpha = 0.85f),
+            disabledContentColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.75f),
         ),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
         content = content,
@@ -282,7 +283,7 @@ fun IosChip(
             containerColor = MaterialTheme.colorScheme.surfaceVariant,
             labelColor = MaterialTheme.colorScheme.onSurface,
             selectedContainerColor = MaterialTheme.colorScheme.primary,
-            selectedLabelColor = Color.White,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
         ),
         border = null,
     )

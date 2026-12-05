@@ -172,7 +172,12 @@ private fun ContentList(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Text(
-                                text = minutesText(state.remainingMinutes),
+                                // 每日时长设成 0 表示不限，别显示成「剩余 0 分钟」
+                                text = if (state.limitMinutes <= 0) {
+                                    stringResource(R.string.child_no_limit)
+                                } else {
+                                    minutesText(state.remainingMinutes)
+                                },
                                 style = MaterialTheme.typography.headlineSmall,
                             )
                         }
@@ -190,11 +195,11 @@ private fun ContentList(
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = stringResource(
-                            R.string.child_used_of_limit,
-                            state.usedMinutes,
-                            state.limitMinutes,
-                        ),
+                        text = if (state.limitMinutes <= 0) {
+                            stringResource(R.string.child_used_only, state.usedMinutes)
+                        } else {
+                            stringResource(R.string.child_used_of_limit, state.usedMinutes, state.limitMinutes)
+                        },
                         style = MaterialTheme.typography.labelSmall,
                     )
                     Spacer(Modifier.height(16.dp))

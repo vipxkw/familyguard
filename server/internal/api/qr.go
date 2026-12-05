@@ -20,6 +20,9 @@ func pairPayload(base, code string) string {
 
 // requestBaseURL 推断浏览器当前访问的对外地址。
 // 反向代理（Nginx/Caddy）下 r.Host 可能不是公网域名，所以优先看 X-Forwarded-*。
+//
+// 注意：这几个头是客户端可伪造的，控制台展示的配对地址因此可能被指向别处。
+// 部署时把 config.json 的 baseUrl 填上，就会优先用它（见 baseURL）。
 func requestBaseURL(r *http.Request) string {
 	scheme := "http"
 	if r.TLS != nil {
@@ -42,6 +45,15 @@ func firstHeaderValue(v string) string {
 	return strings.TrimSpace(strings.Split(v, ",")[0])
 }
 
+// baseURL 优先用配置里的 baseUrl：这样即使有人伪造 Host / X-Forwarded-Host，
+// 控制台展示和二维码里也不会出现攻击者的域名（防止诱导家长配到钓鱼服务器）。
+func (s *Server) baseURL(r *http.Request) string {
+	if u := strings.TrimSpace(s.Config.BaseURL); u != "" {
+		return strings.TrimRight(u, "/")
+	}
+	return requestBaseURL(r)
+}
+
 // handlePairQR 输出配对二维码 PNG，供控制台弹窗展示。
 // 尺寸取 480px：手机扫码在 30cm 内都能识别，同时页面不至于太大。
 func (s *Server) handlePairQR(w http.ResponseWriter, r *http.Request, uid int64) {
@@ -50,7 +62,7 @@ func (s *Server) handlePairQR(w http.ResponseWriter, r *http.Request, uid int64)
 		http.Error(w, "生成配对码失败", http.StatusInternalServerError)
 		return
 	}
-	png, err := qrcode.Encode(pairPayload(requestBaseURL(r), code), qrcode.Medium, 480)
+	png, err := qrcode.Encode(pairPayload(s.baseURL(r), code), qrcode.Medium, 480)
 	if err != nil {
 		http.Error(w, "生成二维码失败", http.StatusInternalServerError)
 		return

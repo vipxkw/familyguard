@@ -820,10 +820,15 @@ func (s *Store) PendingCommands(deviceID string) ([]model.Command, error) {
 
 // AckCommand 只允许确认属于自己的指令。
 // 少了 device_id 这个条件，任何一台已配对设备都能把别人设备上的锁屏指令标记成已执行。
-func (s *Store) AckCommand(deviceID string, id int64) error {
-	_, err := s.db.Exec(`UPDATE commands SET acked_at = ? WHERE id = ? AND device_id = ?`,
+// 返回是否真的命中一行：没命中说明指令不存在或不属于这台设备，调用方应回 404。
+func (s *Store) AckCommand(deviceID string, id int64) (bool, error) {
+	res, err := s.db.Exec(`UPDATE commands SET acked_at = ? WHERE id = ? AND device_id = ?`,
 		time.Now().Unix(), id, deviceID)
-	return err
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
 }
 
 func (s *Store) TokenForDevice(deviceID string) (string, error) {

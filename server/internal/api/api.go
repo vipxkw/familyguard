@@ -79,6 +79,18 @@ func (l *failLimiter) blocked(ip string, now int64) bool {
 func (l *failLimiter) fail(ip string, now int64) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	// 内存兜底：被大量陌生 IP 打时不能让 map 无限长。
+	// 先清过期的，还超就整体清空（代价是重置了所有人的计数，比 OOM 好）。
+	if len(l.fails) >= failLimiterMaxIPs {
+		for k, ts := range l.fails {
+			if len(ts) == 0 || now-ts[len(ts)-1] >= l.window {
+				delete(l.fails, k)
+			}
+		}
+		if len(l.fails) >= failLimiterMaxIPs {
+			l.fails = map[string][]int64{}
+		}
+	}
 	l.fails[ip] = append(l.fails[ip], now)
 }
 
@@ -91,6 +103,9 @@ func (l *failLimiter) reset(ip string) {
 func newFailLimiter(limit int) *failLimiter {
 	return &failLimiter{fails: map[string][]int64{}, window: 10 * 60, limit: limit}
 }
+
+// failLimiterMaxIPs 是计数表的容量上限（见 fail 方法里的清理逻辑）。
+const failLimiterMaxIPs = 10000
 
 func (s *Server) ready() bool { return s.Store != nil }
 
@@ -151,8 +166,20 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /questions/{id}/toggle", s.withBrowserUser(s.actionToggleQuestion))
 	mux.HandleFunc("POST /devices/{id}/apps/rule", s.withBrowserUser(s.actionAppRule))
 
-	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServer(http.Dir(s.StaticDir))))
-	return logRequests(mux)
+	mux.Handle("GET /static/", http.StripPrefix("/static/", noIndexFileServer(s.StaticDir)))
+	return securityHeaders(logRequests(mux))
+}
+
+// securityHeaders 补几个浏览器默认不设、但能挡掉一整类攻击的响应头。
+// 没上 CSP：页面里有内联脚本，加 CSP 得先把脚本抽出去。
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "SAMEORIGIN")
+		h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		next.ServeHTTP(w, r)
+	})
 }
 
 func logRequests(next http.Handler) http.Handler {
@@ -640,7 +667,16 @@ func (s *Server) handleAckCommand(w http.ResponseWriter, r *http.Request, dev mo
 		writeError(w, 400, "命令 ID 不合法")
 		return
 	}
-	s.Store.AckCommand(dev.ID, id)
+	ok, err := s.Store.AckCommand(dev.ID, id)
+	if err != nil {
+		writeError(w, 500, "确认指令失败")
+		return
+	}
+	if !ok {
+		// 指令不存在或不属于这台设备：回 404，别让孩子端误以为已确认
+		writeError(w, 404, "指令不存在")
+		return
+	}
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
@@ -662,9 +698,16 @@ func writeError(w http.ResponseWriter, code int, msg string) {
 	writeJSON(w, code, map[string]any{"error": msg})
 }
 
+// trustProxy 只有在明确配置了反向代理时才成立。
+// 直接读 X-Forwarded-For 是最常见的漏洞：任何人都能编一个 IP，
+// 于是按 IP 的限流形同虚设，审计日志里的来源也全是假的。
+var trustProxy = os.Getenv("FG_TRUST_PROXY") == "1"
+
 func clientIP(r *http.Request) string {
-	if v := r.Header.Get("X-Forwarded-For"); v != "" {
-		return strings.Split(v, ",")[0]
+	if trustProxy {
+		if v := r.Header.Get("X-Forwarded-For"); v != "" {
+			return strings.TrimSpace(strings.Split(v, ",")[0])
+		}
 	}
 	host := r.RemoteAddr
 	if i := strings.LastIndex(host, ":"); i > 0 {

@@ -112,7 +112,11 @@ class RulesViewModel(
                     _savedMessage.value = "ok"
                 }
                 .onFailure { _savedMessage.value = "fail" }
-            _state.value = current.copy(saving = false)
+                    // 只把 saving 复位，不要整体回写发请求前的快照：
+                    // 这段时间里用户改的开关/时长会被悄悄打回旧值
+                    _state.value = _state.value.let { s ->
+                        if (s is RulesUiState.Content) s.copy(saving = false) else s
+                    }
         }
     }
 

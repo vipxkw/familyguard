@@ -82,7 +82,10 @@ class EventsViewModel(
                     return@onSuccess
                 }
                 val merged = if (append) {
-                    ((_state.value as? EventsUiState.Content)?.items ?: emptyList()) + rows
+                    // 服务端按 id 倒序做偏移分页：拉第二页时如果有新事件插到表头，
+                    // 第一页最后一条会被再返回一次，LazyColumn 的 key 重复会直接崩。
+                    (((_state.value as? EventsUiState.Content)?.items ?: emptyList()) + rows)
+                        .distinctBy { it.id }
                 } else {
                     rows
                 }

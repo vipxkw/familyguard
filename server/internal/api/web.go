@@ -300,6 +300,8 @@ func (s *Server) setSessionCookie(w http.ResponseWriter, uid int64) {
 		Path:     "/",
 		HttpOnly: true,
 		MaxAge:   30 * 24 * 3600,
+		// Lax 挡住跨站 POST（CSRF 的主要入口），站内跳转不受影响
+		SameSite: http.SameSiteLaxMode,
 	})
 }
 
@@ -354,7 +356,7 @@ func (s *Server) pageConsole(w http.ResponseWriter, r *http.Request, uid int64) 
 		User:        name,
 		Devices:     views,
 		PairCode:    code,
-		PairBase:    requestBaseURL(r),
+		PairBase:    s.baseURL(r),
 		Installed:   true,
 		LoggedIn:    true,
 		InstalledAt: s.Config.InstalledAt,

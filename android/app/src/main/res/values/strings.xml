@@ -39,6 +39,8 @@
     <string name="child_today_usage">今日已用</string>
     <string name="child_remaining">剩余可用</string>
     <string name="child_used_of_limit">%1$d / %2$d 分钟</string>
+    <string name="child_no_limit">不限</string>
+    <string name="child_used_only">已用 %1$d 分钟</string>
     <string name="child_top_apps">今日应用用量</string>
     <string name="child_no_usage">今天还没有用量记录</string>
     <string name="child_action_permissions">权限与模式检查</string>

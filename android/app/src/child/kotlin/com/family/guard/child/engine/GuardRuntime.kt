@@ -14,6 +14,11 @@ data class LockState(
     val remainingMinutes: Int,
     val canQuiz: Boolean,
     val passMinutes: Int = 10,
+    /**
+     * 这次拦截是不是「全局限额用完」。是的话，密码 / 答题放行要按全局生效，
+     * 否则孩子答完题只能继续用刚才那一个应用，点别的应用又被拦一次。
+     */
+    val globalPass: Boolean = false,
 )
 
 /**
@@ -37,6 +42,18 @@ object GuardRuntime {
 
     fun setLockVisible(visible: Boolean) {
         _lockVisible.value = visible
+    }
+
+    /**
+     * 本次前台会话里家长是否已经输过密码。
+     * 受控端 App 本身也要挡：孩子不该能随便点进来改规则、看配置。
+     * 退出应用（onStop）就重置，下次进来重新输。
+     */
+    private val _parentUnlocked = MutableStateFlow(false)
+    val parentUnlocked: StateFlow<Boolean> = _parentUnlocked
+
+    fun setParentUnlocked(value: Boolean) {
+        _parentUnlocked.value = value
     }
 
     private val _foregroundPackage = MutableStateFlow<String?>(null)

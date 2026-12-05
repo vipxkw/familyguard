@@ -42,11 +42,15 @@ class LockViewModel(application: Application) : AndroidViewModel(application) {
     private val _state = MutableStateFlow<LockUiState>(LockUiState.Loading)
     val state: StateFlow<LockUiState> = _state
 
+    /** 当前绑定的锁；放行时据此决定是「只放这一个应用」还是「全局放行」。 */
+    private var bound: LockState? = null
+
     init {
         bind(GuardRuntime.lockState.value)
     }
 
     fun bind(lock: LockState?) {
+        bound = lock
         if (lock == null) {
             _state.value = LockUiState.Empty
             return
@@ -65,6 +69,13 @@ class LockViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    /** 放行写到哪里：额度用完是全局，禁用/封禁/单应用限额只放这一个应用。 */
+    private fun passKey(fallbackPkg: String = ""): String {
+        val lock = bound
+        val pkg = lock?.pkg ?: fallbackPkg
+        return if (lock?.globalPass == true) GuardEnforcer.GLOBAL_PASS else pkg
+    }
+
     fun onPinChange(value: String) {
         val current = _state.value as? LockUiState.Content ?: return
         _state.value = current.copy(pin = value.filter { it.isDigit() }.take(6), pinError = false)
@@ -75,8 +86,9 @@ class LockViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val policy = repository.cachedPolicy()
             if (matches(policy.appPasswordHash, policy.appPasswordSalt, policy.appPassword, current.pin)) {
-                repository.grantPass(current.pkg, PIN_GRANT_MINUTES)
-                GuardEnforcer.releasePackage(current.pkg)
+                val key = passKey(current.pkg)
+                repository.grantPass(key, PIN_GRANT_MINUTES)
+                GuardEnforcer.releasePackage(key)
                 GuardRuntime.clearLock()
                 _state.value = LockUiState.Empty
             } else {
@@ -108,8 +120,9 @@ class LockViewModel(application: Application) : AndroidViewModel(application) {
 
     /** 答题通过后由 Quiz 页面回调。 */
     suspend fun onQuizPassed(pkg: String, minutes: Int) {
-        repository.grantPass(pkg, minutes)
-        GuardEnforcer.releasePackage(pkg)
+        val key = passKey(pkg)
+        repository.grantPass(key, minutes)
+        GuardEnforcer.releasePackage(key)
         GuardRuntime.clearLock()
         _state.value = LockUiState.Empty
     }

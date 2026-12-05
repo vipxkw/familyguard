@@ -100,6 +100,7 @@
     <string name="child_lock_app">应用：%1$s</string>
     <string name="lock_reason_locked">家长已禁用这个应用</string>
     <string name="lock_reason_time">今天的时间用完啦</string>
+    <string name="lock_reason_app_time">这个应用今天的时长用完啦</string>
     <string name="lock_reason_bedtime">现在是休息时间</string>
     <string name="lock_reason_parent">家长已远程锁定设备</string>
     <string name="lock_reason_schedule">现在是学习/休息时段，只能用允许的应用</string>
@@ -108,6 +109,9 @@
     <string name="lock_pin_hint">输入家长密码可临时解锁 %1$d 分钟，或点「回桌面」离开</string>
     <string name="lock_pin_label">输入家长密码继续使用</string>
     <string name="lock_pin_error">密码不正确</string>
+    <string name="gate_title">需要家长密码</string>
+    <string name="gate_desc">受控端的设置与状态只能由家长查看和修改</string>
+    <string name="gate_hint">如果忘记了密码，可在网页控制台「时间规则」里重新设置</string>
     <string name="lock_action_home">回到桌面</string>
     <string name="lock_action_quiz">答对题目再玩 %1$d 分钟</string>
     <string name="lock_pin_toggle">用密码解锁</string>

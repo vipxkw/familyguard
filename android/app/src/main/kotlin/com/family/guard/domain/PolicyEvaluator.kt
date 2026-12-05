@@ -10,13 +10,15 @@ import java.time.LocalTime
 /**
  * 纯函数形式的管控判定，没有 Android 依赖，方便单元测试与离线执行。
  *
- * 优先级：时段白名单 > 密码放行 > 家长禁用 > 家长封禁 > 系统设置/安装器 > 宵禁 > 全局限额 > 单应用限额。
+ * 优先级：
+ * 时段白名单 > 单应用放行 > 禁用 > 封禁 > 全局放行 > 系统设置/安装器 > 宵禁 > 全局限额 > 单应用限额
  *
- * 两点必须记住：
- * 1. 时段白名单排在最前，学习时段不能用答题奖励绕开；
- * 2. 「密码放行」必须排在「禁用 / 封禁」之前，否则家长在拦截页输入密码后
- *    下一次判定又会立刻被拦回去 —— 页面上明明写着「可输密码打开」，实际却打不开。
- *    孩子拿不到这两种情况的答题入口（canQuiz=false），所以这里放开密码不会成为漏洞。
+ * 三点必须记住：
+ * 1. 时段白名单排最前，学习时段不能用答题奖励绕开；
+ * 2. 「单应用放行」（家长在该应用锁定页输密码）必须早于「禁用 / 封禁」，
+ *    否则密码输完下一次判定又被拦回去 —— 页面写着「可输密码打开」却打不开；
+ * 3. 「全局放行」（额度用完答题换来的时间）必须晚于「禁用 / 封禁」，
+ *    否则孩子答一道题就能把家长禁掉的应用打开。
  */
 object PolicyEvaluator {
 
@@ -68,6 +70,7 @@ object PolicyEvaluator {
         now: LocalDateTime,
         passUntilMillis: Long,
         nowMillis: Long,
+        globalPassUntilMillis: Long = 0L,
     ): Decision {
         val rule = policy.ruleFor(pkg)
         val label = rule?.label?.takeIf { it.isNotBlank() } ?: pkg
@@ -78,7 +81,8 @@ object PolicyEvaluator {
         if (schedule != null && !schedule.allowedPackages.contains(pkg)) {
             return Decision(true, BlockReason.SCHEDULE, label, remaining, canQuiz = false)
         }
-        // 家长密码放行：必须早于「禁用 / 封禁」，否则密码输完又会被拦回去
+        // 单应用放行（只有家长在本应用的锁定页输密码、或单应用限额答题后才会写）：
+        // 必须早于「禁用 / 封禁」，否则密码输完又会被拦回去。
         if (passUntilMillis > nowMillis) {
             return Decision(false, null, label, remaining)
         }
@@ -87,6 +91,11 @@ object PolicyEvaluator {
         }
         if (policy.isBlocked(pkg)) {
             return Decision(true, BlockReason.LOCKED_BY_PARENT, label, remaining)
+        }
+        // 全局放行（额度用完时答题/输密码换来的时间）：
+        // 放在「禁用 / 封禁」之后，孩子不能靠回答一道题就把家长禁掉的应用打开。
+        if (globalPassUntilMillis > nowMillis) {
+            return Decision(false, null, label, remaining)
         }
         // guardSystem：除密码/答题放行外，系统设置与安装器始终拦截，防止关闭无障碍或偷装应用
         if (policy.guardSystem && isGuardedSystem(pkg)) {
@@ -102,13 +111,16 @@ object PolicyEvaluator {
             return Decision(true, BlockReason.BEDTIME, label, remaining, canQuiz = false)
         }
         if (policy.dailyLimitMinutes > 0 && remaining <= 0) {
+            // 全局限额用完：这是「今天整体没时间了」，答题/密码放行要按**全局**生效，
+            // 否则孩子答完题只能继续用刚才那一个应用，换个应用又拦（正是之前的 bug）
             return Decision(true, BlockReason.DAILY_LIMIT, label, 0, canQuiz = policy.quizEnabled)
         }
         val appLimit = rule?.dailyLimitMinutes ?: 0
         if (appLimit > 0) {
             val used = usage.perApp[pkg] ?: 0
             if (used >= appLimit) {
-                return Decision(true, BlockReason.DAILY_LIMIT, label, 0, canQuiz = policy.quizEnabled)
+                // 单应用限额：只对这个应用生效
+                return Decision(true, BlockReason.APP_LIMIT, label, 0, canQuiz = policy.quizEnabled)
             }
         }
         return Decision(false, null, label, remaining)

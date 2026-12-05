@@ -25,6 +25,9 @@ object GuardEnforcer {
 
     const val EXTRA_LOCK = "extra_lock"
 
+    /** 「全局放行」的存储键：额度用完时答题/密码给的是整机时间，不是某个应用的时间。 */
+    const val GLOBAL_PASS = "*"
+
     private var appContext: Context? = null
     private var engine: EnforcementEngine? = null
     private var autoOwnerAttempted = false
@@ -194,8 +197,11 @@ object GuardEnforcer {
             usage = usage,
             pkg = pkg,
             now = LocalDateTime.now(),
+            // 单应用放行：只影响这一个应用（禁用/封禁也能用密码打开）
             passUntilMillis = repo.passUntil(pkg),
             nowMillis = System.currentTimeMillis(),
+            // 全局放行：额度用完时答题换来的整机时间，但打不开家长禁用/封禁的应用
+            globalPassUntilMillis = repo.passUntil(GLOBAL_PASS),
         )
     }
 
@@ -245,6 +251,8 @@ object GuardEnforcer {
                 remainingMinutes = decision.remainingMinutes,
                 canQuiz = decision.canQuiz,
                 passMinutes = policy.quizPassMinutes,
+                // 全局限额用完 → 放行要按全局算，否则答完题换个应用又被拦
+                globalPass = decision.reason == BlockReason.DAILY_LIMIT,
             )
         )
         // 直接把拦截页盖在被拦应用上面，不再先跳一次桌面：

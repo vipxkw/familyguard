@@ -17,6 +17,7 @@ import com.family.guard.child.engine.EnforcementState
 import com.family.guard.child.engine.GuardEnforcer
 import com.family.guard.child.engine.GuardRuntime
 import com.family.guard.child.engine.UsageTracker
+import com.family.guard.child.ui.gate.ParentGateScreen
 import com.family.guard.child.ui.home.ChildHomeScreen
 import com.family.guard.child.ui.lock.LockScreen
 import com.family.guard.child.ui.onboarding.OnboardingScreen
@@ -48,6 +49,27 @@ fun ChildApp(launchedFromLock: Boolean = false) {
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
     var startRoute by remember { mutableStateOf<String?>(null) }
+
+    // 受控端本身也要门禁：孩子不该能点进来看配置、改规则、解除管控。
+    // pinConfigured 为 null 表示还在读策略，先别渲染（否则会闪一下设置页）。
+    val parentUnlocked by GuardRuntime.parentUnlocked.collectAsStateWithLifecycle()
+    var pinConfigured by remember { mutableStateOf<Boolean?>(null) }
+
+    LaunchedEffect(Unit) {
+        pinConfigured = runCatching {
+            ServiceLocator.repository.cachedPolicy().pinConfigured
+        }.getOrDefault(false)
+    }
+
+    val needGate = pinConfigured
+    if (needGate == null) {
+        LoadingState()
+        return
+    }
+    if (needGate && !parentUnlocked) {
+        ParentGateScreen()
+        return
+    }
 
     LaunchedEffect(Unit) {
         // 解除管控后不再安排后台上报任务

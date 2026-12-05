@@ -115,7 +115,9 @@ fun LockScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    if (content.reason == BlockReason.DAILY_LIMIT) {
+                    if (content.reason == BlockReason.DAILY_LIMIT ||
+                        content.reason == BlockReason.APP_LIMIT
+                    ) {
                         Spacer(Modifier.height(4.dp))
                         Text(
                             text = stringResource(R.string.lock_remaining, minutesText(content.remainingMinutes)),
@@ -206,6 +208,7 @@ fun LockScreen(
 private fun reasonText(reason: BlockReason): String = when (reason) {
     BlockReason.APP_LOCKED -> stringResource(R.string.lock_reason_locked)
     BlockReason.DAILY_LIMIT -> stringResource(R.string.lock_reason_time)
+    BlockReason.APP_LIMIT -> stringResource(R.string.lock_reason_app_time)
     BlockReason.BEDTIME -> stringResource(R.string.lock_reason_bedtime)
     BlockReason.LOCKED_BY_PARENT -> stringResource(R.string.lock_reason_parent)
     BlockReason.SCHEDULE -> stringResource(R.string.lock_reason_schedule)

@@ -51,11 +51,37 @@ data class Policy(
     fun ruleFor(pkg: String): AppRule? = rules.firstOrNull { it.pkg == pkg }
 
     fun isBlocked(pkg: String): Boolean = blockedPackages.contains(pkg)
+
+    /**
+     * 校验家长密码，与服务端 model.HashPin 一致：sha256(salt|pin)。
+     * 旧数据可能只有明文 appPassword，仍然兼容。
+     */
+    fun pinMatches(pin: String): Boolean {
+        if (appPasswordHash.isNotBlank()) {
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+                .digest((appPasswordSalt + "|" + pin).toByteArray(Charsets.UTF_8))
+            val hex = digest.joinToString("") { "%02x".format(it) }
+            return hex.equals(appPasswordHash, ignoreCase = true)
+        }
+        return appPassword.isBlank() || pin == appPassword
+    }
+
+    /** 是否设置过家长密码；没设置时不该拦着家长进设置页。 */
+    val pinConfigured: Boolean
+        get() = appPasswordHash.isNotBlank() || appPassword.isNotBlank()
 }
 
 enum class GuardMode { DEVICE_OWNER, ROOT, ACCESSIBILITY }
 
-enum class BlockReason { APP_LOCKED, DAILY_LIMIT, BEDTIME, LOCKED_BY_PARENT, SCHEDULE, SYSTEM_PROTECTED }
+enum class BlockReason {
+    APP_LOCKED,
+    DAILY_LIMIT,
+    APP_LIMIT,
+    BEDTIME,
+    LOCKED_BY_PARENT,
+    SCHEDULE,
+    SYSTEM_PROTECTED,
+}
 
 data class UsageSnapshot(
     val date: String,

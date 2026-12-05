@@ -4,10 +4,12 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.lifecycle.lifecycleScope
 import com.family.guard.child.engine.GuardRuntime
 import com.family.guard.child.service.GuardService
 import com.family.guard.child.ui.ChildApp
 import com.family.guard.ui.theme.FamilyGuardTheme
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -15,6 +17,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         runCatching { GuardService.start(this) }
+        watchLock()
         setContent {
             FamilyGuardTheme {
                 ChildApp(launchedFromLock = intent.getBooleanExtra("extra_lock", false))
@@ -35,8 +38,30 @@ class MainActivity : ComponentActivity() {
         super.onPause()
     }
 
-    override fun onDestroy() {
+    override fun onStop() {
+        // 退到后台就重新上锁：下次进来还要输家长密码
+        GuardRuntime.setParentUnlocked(false)
         GuardRuntime.setLockVisible(false)
-        super.onDestroy()
+        super.onStop()
+    }
+
+    /**
+     * 锁一解除就关掉自己，让刚才被拦的那个应用回到前台。
+     *
+     * 否则答题/输密码通过后画面上还是「家庭守护」，孩子得自己去最近任务里切回去，
+     * 看起来像被踢出了原来的应用。
+     */
+    private fun watchLock() {
+        lifecycleScope.launch {
+            var hadLock = GuardRuntime.lockState.value != null
+            GuardRuntime.lockState.collect { state ->
+                if (state != null) {
+                    hadLock = true
+                } else if (hadLock) {
+                    hadLock = false
+                    if (!isFinishing) finish()
+                }
+            }
+        }
     }
 }

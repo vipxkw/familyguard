@@ -32,7 +32,11 @@ class LockGateActivity : android.app.Activity() {
             return
         }
         GuardRuntime.setLockVisible(true)
-        setContentView(LockOverlay.build(this, state))
+        val t0 = android.os.SystemClock.elapsedRealtime()
+        val content = LockOverlay.build(this, state)
+        val t1 = android.os.SystemClock.elapsedRealtime()
+        setContentView(content)
+        android.util.Log.i("GuardSecret", "Activity 构建耗时=${t1 - t0}ms")
         // 锁被解除（密码正确 / 家长指令 / 回到桌面）时自动关闭
         scope.launch {
             GuardRuntime.lockState.collect { current ->

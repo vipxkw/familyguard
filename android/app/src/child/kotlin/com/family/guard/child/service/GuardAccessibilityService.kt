@@ -34,6 +34,14 @@ class GuardAccessibilityService : AccessibilityService() {
         GuardEnforcer.init(this)
         // 无障碍服务一开启就立即复核激活状态，不用等下一轮轮询
         GuardEnforcer.refreshActivation(this)
+        // onboarded 也是 canEnforce 的一部分。它平时由 10 秒一次的 refreshGates 恢复，
+        // 但「装完包/重启后第一次点应用」正好落在这 10 秒里：事件到达时 canEnforce 还是 false，
+        // 被直接丢掉，只能等下一轮 —— 实测就是 3 秒才拦。这里同步补一次。
+        runCatching {
+            kotlinx.coroutines.runBlocking {
+                GuardRuntime.setOnboarded(ServiceLocator.policyStore.profile().onboarded)
+            }
+        }
         runCatching { GuardService.start(this) }
     }
 
@@ -136,6 +144,33 @@ class GuardAccessibilityService : AccessibilityService() {
             }
         }
     }
+
+    /**
+     * 用无障碍手势做一次真实点击（等价于手指点）。
+     * 仅供自测：adb/系统禁掉了 input tap（INJECT_EVENTS），
+     * 但无障碍的 dispatchGesture 是允许的，用它复现「点桌面图标」的路径。
+     */
+    /**
+     * 主动读当前活动窗口的包名。
+     *
+     * 系统在服务刚连接那几秒可能不投递 TYPE_WINDOW_STATE_CHANGED（实测 3 秒），
+     * 这条不依赖事件，轮询时直接问系统「现在哪个应用窗口是活动的」。
+     * 需要 accessibility_config 里 canRetrieveWindowContent + flagRetrieveInteractiveWindows。
+     */
+    fun activePackage(): String? = runCatching {
+        windows
+            ?.firstOrNull { it.isActive && it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION }
+            ?.root?.packageName?.toString()
+    }.getOrNull()
+
+    fun tapAt(x: Int, y: Int): Boolean = runCatching {
+        val path = android.graphics.Path().apply { moveTo(x.toFloat(), y.toFloat()) }
+        val stroke = android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 60)
+        val gesture = android.accessibilityservice.GestureDescription.Builder()
+            .addStroke(stroke)
+            .build()
+        dispatchGesture(gesture, null, null)
+    }.getOrDefault(false)
 
     private fun isDialer(pkg: String): Boolean =
         pkg.contains("dialer", ignoreCase = true) ||

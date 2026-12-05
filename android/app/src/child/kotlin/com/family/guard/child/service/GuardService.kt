@@ -173,7 +173,11 @@ class GuardService : Service() {
         // 那个包每 5 秒被拦一次（表现为「不管在哪都要输密码」），
         // 而孩子真正在玩的游戏从没被判定过（表现为「超时了还能继续玩」）。
         // 查询结果为空时退回上一次的已知前台，避免「刚好看不到事件」就整轮跳过判定。
-        val detected = UsageTracker.currentForeground(this) ?: GuardRuntime.foregroundPackage.value
+        // 先主动问系统「当前活动窗口是谁」：服务刚连上那几秒系统不投递窗口事件
+        // （实测 3 秒），UsageStats 又本身滞后，只有这条路是即时的。
+        val direct = (GuardRuntime.accessibilityService as? com.family.guard.child.service.GuardAccessibilityService)
+            ?.activePackage()
+        val detected = direct ?: UsageTracker.currentForeground(this) ?: GuardRuntime.foregroundPackage.value
         if (detected == packageName) {
             // 切回我们自己的界面（家长在输密码）：清掉上一次的前台记录，
             // 否则宵禁会拿着那个过期的包名把输入界面盖住 —— 屏幕一直闪烁

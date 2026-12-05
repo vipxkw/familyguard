@@ -11,100 +11,102 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 /*
- * iOS 系统色板。取 Apple HIG 的 system* 语义色，亮色 / 暗色各一套，
- * 避免 Material 默认的紫蓝配色和壁纸取色。
+ * 品牌色板：家庭守护 = 信任 + 温度 + 安全。
+ * 主色青绿（安全感、成长），辅色琥珀（奖励 / 待处理），危险红只做点缀。
+ * 亮暗各一套，三端（Web / 家长端 / 孩子端）共用同一套色值。
  */
-object IosColors {
+object BrandColors {
     // 亮色
-    val Blue = Color(0xFF007AFF)
-    val Green = Color(0xFF34C759)
-    val Red = Color(0xFFFF3B30)
-    val Orange = Color(0xFFFF9500)
-    val Background = Color(0xFFF2F2F7)      // systemGroupedBackground
-    val Card = Color(0xFFFFFFFF)            // secondarySystemGroupedBackground
-    val Fill = Color(0xFFE5E5EA)            // systemGray5：次级按钮 / 输入框底
-    val Label = Color(0xFF000000)
-    val SecondaryLabel = Color(0xFF3C3C43).copy(alpha = 0.60f)
-    val Separator = Color(0xFF3C3C43).copy(alpha = 0.29f)
+    val Brand = Color(0xFF0D9488)
+    val BrandStrong = Color(0xFF0F766E)
+    val Accent = Color(0xFFF59E0B)
+    val Success = Color(0xFF16A34A)
+    val Danger = Color(0xFFDC2626)
+    val Background = Color(0xFFF6F8F8)
+    val Surface = Color(0xFFFFFFFF)
+    val Fill = Color(0xFFEEF2F1)
+    val Text = Color(0xFF0F172A)
+    val TextSecondary = Color(0xFF0F172A).copy(alpha = 0.62f)
+    val Border = Color(0xFFE2E8E8)
 
     // 暗色
-    val BlueDark = Color(0xFF0A84FF)
-    val GreenDark = Color(0xFF30D158)
-    val RedDark = Color(0xFFFF453A)
-    val OrangeDark = Color(0xFFFF9F0A)
-    val BackgroundDark = Color(0xFF000000)
-    val CardDark = Color(0xFF1C1C1E)
-    val FillDark = Color(0xFF2C2C2E)
-    val LabelDark = Color(0xFFFFFFFF)
-    val SecondaryLabelDark = Color(0xFFEBEBF5).copy(alpha = 0.60f)
-    val SeparatorDark = Color(0xFF545458).copy(alpha = 0.65f)
+    val BrandDark = Color(0xFF2DD4BF)
+    val BrandStrongDark = Color(0xFF14B8A6)
+    val AccentDark = Color(0xFFFBBF24)
+    val SuccessDark = Color(0xFF4ADE80)
+    val DangerDark = Color(0xFFF87171)
+    val BackgroundDark = Color(0xFF0B1215)
+    val SurfaceDark = Color(0xFF151F23)
+    val FillDark = Color(0xFF1F2A2E)
+    val TextDark = Color(0xFFF1F5F9)
+    val TextSecondaryDark = Color(0xFFF1F5F9).copy(alpha = 0.62f)
+    val BorderDark = Color(0xFF2A363B)
 
-    /** 卡片圆角：iOS 分组列表是 10-12pt，这里取 12。 */
-    val CardRadius = 12.dp
+    /** 卡片圆角：家长端 / Web 16，孩子端可用 20。 */
+    val CardRadius = 16.dp
 }
 
 private val LightColors = lightColorScheme(
-    primary = IosColors.Blue,
+    primary = BrandColors.Brand,
     onPrimary = Color.White,
-    primaryContainer = IosColors.Blue.copy(alpha = 0.12f),
-    onPrimaryContainer = IosColors.Blue,
-    secondary = IosColors.Green,
+    primaryContainer = BrandColors.Brand.copy(alpha = 0.10f),
+    onPrimaryContainer = BrandColors.BrandStrong,
+    secondary = BrandColors.Accent,
     onSecondary = Color.White,
-    secondaryContainer = IosColors.Green.copy(alpha = 0.14f),
-    onSecondaryContainer = IosColors.Green,
-    tertiary = IosColors.Orange,
+    secondaryContainer = BrandColors.Accent.copy(alpha = 0.12f),
+    onSecondaryContainer = Color(0xFF7C4A03),
+    tertiary = BrandColors.Success,
     onTertiary = Color.White,
-    background = IosColors.Background,
-    onBackground = IosColors.Label,
-    surface = IosColors.Card,
-    onSurface = IosColors.Label,
-    surfaceVariant = IosColors.Fill,
-    onSurfaceVariant = IosColors.SecondaryLabel,
-    outline = IosColors.Separator,
-    outlineVariant = IosColors.Separator,
-    error = IosColors.Red,
+    background = BrandColors.Background,
+    onBackground = BrandColors.Text,
+    surface = BrandColors.Surface,
+    onSurface = BrandColors.Text,
+    surfaceVariant = BrandColors.Fill,
+    onSurfaceVariant = BrandColors.TextSecondary,
+    outline = BrandColors.Border,
+    outlineVariant = BrandColors.Border,
+    error = BrandColors.Danger,
     onError = Color.White,
-    errorContainer = IosColors.Red.copy(alpha = 0.12f),
-    onErrorContainer = IosColors.Red,
+    errorContainer = BrandColors.Danger.copy(alpha = 0.10f),
+    onErrorContainer = BrandColors.Danger,
 )
 
 private val DarkColors = darkColorScheme(
-    primary = IosColors.BlueDark,
-    onPrimary = Color.White,
-    primaryContainer = IosColors.BlueDark.copy(alpha = 0.20f),
-    onPrimaryContainer = IosColors.BlueDark,
-    secondary = IosColors.GreenDark,
-    onSecondary = Color.Black,
-    secondaryContainer = IosColors.GreenDark.copy(alpha = 0.20f),
-    onSecondaryContainer = IosColors.GreenDark,
-    tertiary = IosColors.OrangeDark,
-    onTertiary = Color.Black,
-    background = IosColors.BackgroundDark,
-    onBackground = IosColors.LabelDark,
-    surface = IosColors.CardDark,
-    onSurface = IosColors.LabelDark,
-    surfaceVariant = IosColors.FillDark,
-    onSurfaceVariant = IosColors.SecondaryLabelDark,
-    outline = IosColors.SeparatorDark,
-    outlineVariant = IosColors.SeparatorDark,
-    error = IosColors.RedDark,
-    onError = Color.White,
-    errorContainer = IosColors.RedDark.copy(alpha = 0.20f),
-    onErrorContainer = IosColors.RedDark,
+    primary = BrandColors.BrandDark,
+    onPrimary = Color(0xFF00201C),
+    primaryContainer = BrandColors.BrandDark.copy(alpha = 0.18f),
+    onPrimaryContainer = BrandColors.BrandDark,
+    secondary = BrandColors.AccentDark,
+    onSecondary = Color(0xFF241703),
+    secondaryContainer = BrandColors.AccentDark.copy(alpha = 0.18f),
+    onSecondaryContainer = BrandColors.AccentDark,
+    tertiary = BrandColors.SuccessDark,
+    onTertiary = Color(0xFF05230F),
+    background = BrandColors.BackgroundDark,
+    onBackground = BrandColors.TextDark,
+    surface = BrandColors.SurfaceDark,
+    onSurface = BrandColors.TextDark,
+    surfaceVariant = BrandColors.FillDark,
+    onSurfaceVariant = BrandColors.TextSecondaryDark,
+    outline = BrandColors.BorderDark,
+    outlineVariant = BrandColors.BorderDark,
+    error = BrandColors.DangerDark,
+    onError = Color(0xFF2A0505),
+    errorContainer = BrandColors.DangerDark.copy(alpha = 0.18f),
+    onErrorContainer = BrandColors.DangerDark,
 )
 
-/** iOS 圆角比 Material 小：卡片 12、按钮 12、小控件 8。 */
-private val IosShapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp),
-    small = RoundedCornerShape(8.dp),
-    medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(14.dp),
-    extraLarge = RoundedCornerShape(16.dp),
+/** 卡片 16、按钮 14、输入框 12、chip 胶囊。 */
+private val BrandShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(24.dp),
 )
 
 /**
- * 刻意关掉 Material You 动态取色：开着的话 Android 12+ 会用壁纸色重绘整套配色，
- * 跟 iPhone 观感完全对不上。
+ * 关闭 Material You 动态取色：否则 Android 12+ 会用壁纸色覆盖品牌配色。
  */
 @Composable
 fun FamilyGuardTheme(
@@ -114,7 +116,7 @@ fun FamilyGuardTheme(
     MaterialTheme(
         colorScheme = if (darkTheme) DarkColors else LightColors,
         typography = GuardTypography,
-        shapes = IosShapes,
+        shapes = BrandShapes,
         content = content,
     )
 }

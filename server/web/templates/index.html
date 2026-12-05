@@ -1,19 +1,19 @@
 {{template "head" .}}
 {{template "nav" .}}
 
-<main class="mx-auto max-w-5xl px-4 py-6">
+<main class="mx-auto w-full max-w-5xl px-4 py-6 lg:px-8">
   <div class="mb-6 flex flex-wrap items-end justify-between gap-3">
     <div>
-      <h1 class="text-2xl font-semibold">设备</h1>
+      <h1 class="text-[32px] font-bold leading-tight tracking-tight">设备</h1>
       <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">共 {{len .Devices}} 台设备{{if .InstalledAt}} · 安装于 {{datetime .InstalledAt}}{{end}}</p>
     </div>
-    <div class="flex items-stretch overflow-hidden rounded-2xl border border-indigo-200 bg-indigo-50 dark:border-indigo-900 dark:bg-indigo-950/40">
+    <div class="flex items-stretch overflow-hidden rounded-2xl border border-brand-200 bg-brand-50 dark:border-brand-900 dark:bg-brand-950/40">
       <div class="px-4 py-3">
-        <p class="text-xs text-indigo-600 dark:text-indigo-300">配对码（在被控端输入）</p>
-        <p class="mt-1 font-mono text-xl tracking-[0.3em] text-indigo-700 dark:text-indigo-200">{{.PairCode}}</p>
+        <p class="text-xs text-brand-600 dark:text-brand-300">配对码（在被控端输入）</p>
+        <p class="mt-1 font-mono text-xl tracking-[0.3em] text-brand-700 dark:text-brand-200">{{.PairCode}}</p>
       </div>
       <button type="button" id="qr-open"
-              class="flex w-16 shrink-0 flex-col items-center justify-center gap-1 border-l border-indigo-200 text-indigo-600 transition hover:bg-indigo-100 dark:border-indigo-900 dark:text-indigo-300 dark:hover:bg-indigo-900/40"
+              class="flex w-16 shrink-0 flex-col items-center justify-center gap-1 border-l border-brand-200 text-brand-600 transition hover:bg-brand-100 dark:border-brand-900 dark:text-brand-300 dark:hover:bg-brand-900/40"
               title="显示二维码，供被控端扫码配对">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="size-5">
           <rect x="3" y="3" width="7" height="7" rx="1.5" />
@@ -56,7 +56,7 @@
   {{else}}
   <div class="grid gap-3 sm:grid-cols-2">
     {{range .Devices}}
-    <a href="/devices/{{.ID}}" class="group rounded-2xl border border-slate-200 bg-white p-5 transition hover:border-indigo-300 hover:shadow-sm dark:border-slate-800 dark:bg-slate-900 dark:hover:border-indigo-800">
+    <a href="/devices/{{.ID}}" class="group rounded-2xl border border-slate-200 bg-white p-5 transition hover:border-brand-300 hover:shadow-sm dark:border-slate-800 dark:bg-slate-900 dark:hover:border-brand-800">
       <div class="flex items-start justify-between">
         <div>
           <p class="font-medium">{{.Name}}</p>
@@ -72,7 +72,7 @@
           <span>上限 {{minutes .Limit}}</span>
         </div>
         <div class="mt-2 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-          <div class="h-full rounded-full bg-indigo-500" style="width: {{pct .TodayMinutes .Limit}}%"></div>
+          <div class="h-full rounded-full bg-brand-500" style="width: {{pct .TodayMinutes .Limit}}%"></div>
         </div>
       </div>
       <div class="mt-4 flex items-center justify-between text-xs text-slate-400">

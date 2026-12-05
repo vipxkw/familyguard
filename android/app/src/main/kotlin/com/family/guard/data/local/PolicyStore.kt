@@ -109,6 +109,14 @@ class PolicyStore(context: Context) {
 
     suspend fun deviceName(): String = deviceNameFlow.first()
 
+    /** 退出登录：只清账号信息，不动设备配对与服务端地址。 */
+    suspend fun clearParent() {
+        appContext.dataStore.edit {
+            it.remove(KEY_PARENT_TOKEN)
+            it.remove(KEY_PARENT_NAME)
+        }
+    }
+
     suspend fun saveParent(serverUrl: String, token: String, name: String) {
         appContext.dataStore.edit {
             it[KEY_SERVER] = serverUrl

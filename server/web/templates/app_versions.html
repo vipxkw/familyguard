@@ -1,9 +1,9 @@
 {{template "head" .}}
 {{template "nav" .}}
 
-<main class="mx-auto max-w-5xl px-4 py-6">
+<main class="mx-auto w-full max-w-5xl px-4 py-6 lg:px-8">
   <div class="mb-4">
-    <h1 class="text-2xl font-semibold">App 版本与升级</h1>
+    <h1 class="text-[32px] font-bold leading-tight tracking-tight">App 版本与升级</h1>
     <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
       可以直接上传 APK，也可以填写外部下载地址。家长端 / 孩子端启动时会自动检查；勾选「强制升级」则旧版本必须更新后才能继续使用。
     </p>
@@ -42,7 +42,7 @@
 
         <div id="uploadBox">
           <label id="dropzone" for="apkInput" class="dropzone">
-            <span class="grid size-10 place-items-center rounded-full bg-white text-indigo-600 ring-1 ring-slate-200 dark:bg-slate-900 dark:text-indigo-400 dark:ring-slate-700">
+            <span class="grid size-10 place-items-center rounded-full bg-white text-brand-600 ring-1 ring-slate-200 dark:bg-slate-900 dark:text-brand-400 dark:ring-slate-700">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" class="size-5" aria-hidden="true">
                 <path d="M12 16V4m0 0 4 4m-4-4L8 8" stroke-linecap="round" stroke-linejoin="round"/>
                 <path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" stroke-linecap="round"/>
@@ -84,7 +84,7 @@
           <span>强制升级（不更新不能继续使用）</span>
         </label>
 
-        <button id="submitBtn" type="submit" class="h-11 w-full rounded-xl bg-indigo-600 text-sm font-medium text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-60">发布</button>
+        <button id="submitBtn" type="submit" class="h-11 w-full rounded-xl bg-brand-600 text-sm font-medium text-white transition hover:bg-brand-500 disabled:cursor-not-allowed disabled:opacity-60">发布</button>
       </form>
     </section>
 

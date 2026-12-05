@@ -213,52 +213,60 @@ private fun StepIndicator(step: Int) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         labels.forEachIndexed { index, label ->
-            val active = index <= step
-            Box(
-                modifier = Modifier
-                    .size(24.dp)
-                    .then(
-                        Modifier.padding(0.dp),
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
+            val done = index < step
+            val active = index == step
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Surface(
                     shape = CircleShape,
-                    color = if (active) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.surfaceVariant,
-                    modifier = Modifier.size(24.dp),
+                    color = when {
+                        done -> MaterialTheme.colorScheme.primary
+                        active -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                        else -> MaterialTheme.colorScheme.surfaceVariant
+                    },
+                    modifier = Modifier.size(28.dp),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(
-                            text = (index + 1).toString(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (active) MaterialTheme.colorScheme.onPrimary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = if (done) "✓" else (index + 1).toString(),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = when {
+                                done -> MaterialTheme.colorScheme.onPrimary
+                                active -> MaterialTheme.colorScheme.primary
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                         )
                     }
                 }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = when {
+                        active -> MaterialTheme.colorScheme.primary
+                        done -> MaterialTheme.colorScheme.onSurface
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = 1,
+                )
             }
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (active) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 6.dp, end = 10.dp),
-            )
             if (index < labels.lastIndex) {
+                // 连接线：走过的部分用品牌色，未到的保持浅灰
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(1.dp)
-                        .padding(horizontal = 2.dp),
+                        .padding(horizontal = 8.dp, vertical = 0.dp)
+                        .height(2.dp),
                 ) {
                     Surface(
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                        modifier = Modifier.fillMaxWidth(),
+                        color = if (done) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.outline,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp),
                     ) {}
                 }
             }

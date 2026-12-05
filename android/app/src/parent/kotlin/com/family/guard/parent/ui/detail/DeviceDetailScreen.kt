@@ -43,6 +43,9 @@ import com.family.guard.ui.components.UsageBarRow
 import com.family.guard.ui.components.localizedError
 import com.family.guard.ui.components.minutesText
 import com.family.guard.ui.components.IosPrimaryButton
+import com.family.guard.ui.components.IosRowDivider
+import com.family.guard.ui.components.IosRow
+import com.family.guard.ui.components.IosCard
 import com.family.guard.ui.components.IosSecondaryButton
 
 @Composable
@@ -154,103 +157,60 @@ fun DeviceDetailScreen(
                         }
                     }
 
-                    item(key = "policy") {
-                        SectionCard(title = stringResource(R.string.parent_policy_section)) {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                PolicyRow(
-                                    label = stringResource(R.string.parent_daily_limit),
-                                    value = minutesText(current.policy.dailyLimitMinutes),
-                                )
-                                PolicyRow(
-                                    label = stringResource(R.string.parent_bedtime),
-                                    value = if (current.policy.bedtimeStart.isBlank()) {
-                                        stringResource(R.string.parent_bedtime_off)
-                                    } else {
-                                        stringResource(
-                                            R.string.parent_bedtime_value,
-                                            current.policy.bedtimeStart,
-                                            current.policy.bedtimeEnd,
-                                        )
-                                    },
-                                )
-                                PolicyRow(
-                                    label = stringResource(R.string.parent_quiz_reward_label),
-                                    value = if (current.policy.quizEnabled) {
-                                        stringResource(
-                                            R.string.parent_rule_minutes_value,
-                                            current.policy.quizPassMinutes,
-                                        )
-                                    } else {
-                                        stringResource(R.string.parent_bedtime_off)
-                                    },
-                                )
-                                IosSecondaryButton(
-                                    onClick = { onOpenPolicy(deviceId) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Text(stringResource(R.string.parent_policy_edit))
-                                }
-                                IosSecondaryButton(
-                                    onClick = { viewModel.sendCommand("sync") },
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Text(stringResource(R.string.action_sync))
-                                }
-                            }
-                        }
-                    }
-
-                    item(key = "rules") {
-                        SectionCard(
-                            title = stringResource(R.string.parent_app_rules),
-                            trailing = {
-                                Text(
-                                    text = stringResource(
-                                        R.string.parent_rule_count,
-                                        current.policy.rules.size,
+                    item(key = "settings") {
+                        Column {
+                            Text(
+                                text = "管控设置",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
+                            )
+                            IosCard(contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp)) {
+                                IosRow(
+                                    title = stringResource(R.string.parent_policy_title),
+                                    subtitle = stringResource(
+                                        R.string.parent_policy_summary,
+                                        current.policy.dailyLimitMinutes,
                                     ),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    showChevron = true,
+                                    onClick = { onOpenPolicy(deviceId) },
                                 )
-                            },
-                        ) {
-                            IosSecondaryButton(
-                                onClick = { onOpenRules(deviceId) },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(stringResource(R.string.parent_app_rules))
+                                IosRowDivider()
+                                IosRow(
+                                    title = stringResource(R.string.parent_app_rules),
+                                    value = stringResource(R.string.parent_rule_count, current.policy.rules.size),
+                                    showChevron = true,
+                                    onClick = { onOpenRules(deviceId) },
+                                )
+                                IosRowDivider()
+                                IosRow(
+                                    title = stringResource(R.string.parent_schedules_title),
+                                    value = "${current.policy.schedules.size} 段",
+                                    showChevron = true,
+                                    onClick = { onOpenSchedules(deviceId) },
+                                )
+                                IosRowDivider()
+                                IosRow(
+                                    title = stringResource(R.string.parent_apps_manage),
+                                    showChevron = true,
+                                    onClick = { onOpenApps(deviceId) },
+                                )
+                                IosRowDivider()
+                                IosRow(
+                                    title = stringResource(R.string.parent_events_title),
+                                    showChevron = true,
+                                    onClick = { onOpenEvents(deviceId) },
+                                )
                             }
                         }
                     }
 
-                    item(key = "schedules") {
-                        SectionCard(
-                            title = stringResource(R.string.parent_schedules_title),
-                            trailing = {
-                                Text(
-                                    text = "${current.policy.schedules.size}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            },
+                    item(key = "sync") {
+                        IosSecondaryButton(
+                            onClick = { viewModel.sendCommand("sync") },
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            IosSecondaryButton(
-                                onClick = { onOpenSchedules(deviceId) },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(stringResource(R.string.parent_schedules_title))
-                            }
-                        }
-                    }
-
-                    item(key = "events") {
-                        SectionCard(title = stringResource(R.string.parent_events_detail)) {
-                            IosSecondaryButton(
-                                onClick = { onOpenEvents(deviceId) },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(stringResource(R.string.parent_events_title))
-                            }
+                            Text(stringResource(R.string.action_sync))
                         }
                     }
 

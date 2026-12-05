@@ -20,8 +20,8 @@ val GuardTypography = Typography(
     displayLarge = TextStyle(
         fontFamily = Sans,
         fontWeight = FontWeight.Bold,
-        fontSize = 34.sp,
-        lineHeight = 41.sp,
+        fontSize = 32.sp,
+        lineHeight = 38.sp,
     ),
     // 页面主标题
     displayMedium = TextStyle(
@@ -33,21 +33,21 @@ val GuardTypography = Typography(
     displaySmall = TextStyle(
         fontFamily = Sans,
         fontWeight = FontWeight.Bold,
-        fontSize = 26.sp,
-        lineHeight = 32.sp,
+        fontSize = 24.sp,
+        lineHeight = 30.sp,
     ),
     // 卡片标题
     headlineLarge = TextStyle(
         fontFamily = Sans,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
+        fontSize = 19.sp,
+        lineHeight = 25.sp,
     ),
     headlineMedium = TextStyle(
         fontFamily = Sans,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
+        fontSize = 19.sp,
+        lineHeight = 25.sp,
     ),
     // 统计数字
     headlineSmall = TextStyle(
@@ -79,8 +79,8 @@ val GuardTypography = Typography(
     bodyLarge = TextStyle(
         fontFamily = Sans,
         fontWeight = FontWeight.Normal,
-        fontSize = 17.sp,
-        lineHeight = 22.sp,
+        fontSize = 16.sp,
+        lineHeight = 21.sp,
     ),
     bodyMedium = TextStyle(
         fontFamily = Sans,

@@ -48,7 +48,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.family.guard.R
-import com.family.guard.ui.theme.IosColors
+import com.family.guard.ui.theme.BrandColors
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
@@ -98,7 +98,7 @@ fun IosCard(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(IosColors.CardRadius),
+        shape = RoundedCornerShape(BrandColors.CardRadius),
         color = MaterialTheme.colorScheme.surface,
     ) {
         Column(Modifier.padding(contentPadding)) { content() }
@@ -296,7 +296,7 @@ fun IosSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?) {
         onCheckedChange = onCheckedChange,
         colors = SwitchDefaults.colors(
             checkedThumbColor = Color.White,
-            checkedTrackColor = IosColors.Green,
+            checkedTrackColor = BrandColors.Success,
             checkedBorderColor = Color.Transparent,
             uncheckedThumbColor = Color.White,
             uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,

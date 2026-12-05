@@ -10,33 +10,126 @@
 <body class="min-h-full bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100">
 {{end}}
 
+{{/*
+  控制台导航：桌面端左侧固定侧边栏，移动端顶部栏 + 抽屉。
+  这里会打开两列容器，由 foot 闭合；登录 / 安装页用 footSimple。
+*/}}
 {{define "nav"}}
-<header class="sticky top-0 z-10 border-b border-slate-200/70 bg-white/80 backdrop-blur dark:border-slate-800 dark:bg-slate-900/80">
-  <div class="mx-auto flex h-14 max-w-5xl items-center justify-between px-4">
-    <div class="flex items-center gap-6">
-      <a href="/console" class="flex items-center gap-2 font-semibold">
-        <span class="grid size-8 place-items-center rounded-xl bg-indigo-600 text-sm text-white">守</span>
-        <span>{{.Site}}</span>
+<div class="lg:flex lg:min-h-screen">
+
+  <aside class="hidden w-60 shrink-0 border-r border-slate-200 bg-white px-3 py-5 lg:flex lg:flex-col dark:border-slate-800 dark:bg-slate-900">
+    <a href="/console" class="mb-6 flex items-center gap-2 px-2 text-[17px] font-semibold">
+      <span class="grid size-9 place-items-center rounded-2xl bg-brand-600 text-sm font-bold text-white">守</span>
+      <span class="truncate">{{.Site}}</span>
+    </a>
+
+    <nav class="flex flex-1 flex-col gap-1 text-[15px]">
+      <a href="/console" data-nav="/console" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
+        <span class="size-1.5 rounded-full bg-current opacity-60"></span>设备
       </a>
-      <nav class="hidden items-center gap-1 text-sm sm:flex">
-        <a href="/console" class="rounded-lg px-3 py-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">设备</a>
-        <a href="/questions" class="rounded-lg px-3 py-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">题库</a>
-        <a href="/coverage" class="rounded-lg px-3 py-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">覆盖</a>
-        <a href="/app-versions" class="rounded-lg px-3 py-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">版本</a>
-        <a href="/audit" class="rounded-lg px-3 py-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">操作日志</a>
-        <a href="/" class="rounded-lg px-3 py-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">官网</a>
-      </nav>
+      <a href="/questions" data-nav="/questions" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
+        <span class="size-1.5 rounded-full bg-current opacity-60"></span>题库
+      </a>
+      <a href="/coverage" data-nav="/coverage" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
+        <span class="size-1.5 rounded-full bg-current opacity-60"></span>覆盖矩阵
+      </a>
+      <a href="/app-versions" data-nav="/app-versions" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
+        <span class="size-1.5 rounded-full bg-current opacity-60"></span>App 版本
+      </a>
+      <a href="/audit" data-nav="/audit" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
+        <span class="size-1.5 rounded-full bg-current opacity-60"></span>操作日志
+      </a>
+      <a href="/" data-nav="/" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
+        <span class="size-1.5 rounded-full bg-current opacity-60"></span>官网
+      </a>
+    </nav>
+
+    <div class="mt-4 border-t border-slate-200 pt-3 dark:border-slate-800">
+      <p class="truncate px-3 text-[13px] text-slate-500 dark:text-slate-400">{{.User}}</p>
+      <a href="/logout" class="mt-1 flex items-center rounded-xl px-3 py-2 text-[15px] text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">退出登录</a>
     </div>
-    <div class="flex items-center gap-3 text-sm">
-      <span class="hidden text-slate-500 sm:inline dark:text-slate-400">{{.User}}</span>
-      <a href="/logout" class="rounded-xl px-3 py-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">退出</a>
+  </aside>
+
+  <div class="flex min-w-0 flex-1 flex-col">
+
+    <header class="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-slate-200 bg-white/90 px-4 backdrop-blur lg:hidden dark:border-slate-800 dark:bg-slate-900/90">
+      <a href="/console" class="flex items-center gap-2 font-semibold">
+        <span class="grid size-8 place-items-center rounded-xl bg-brand-600 text-xs font-bold text-white">守</span>
+        <span class="truncate">{{.Site}}</span>
+      </a>
+      <button type="button" id="navOpen" class="grid size-11 place-items-center rounded-xl text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800" aria-label="打开菜单">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="size-5">
+          <path d="M4 7h16M4 12h16M4 17h16" stroke-linecap="round" />
+        </svg>
+      </button>
+    </header>
+
+    <div id="navDrawer" class="fixed inset-0 z-40 hidden lg:hidden">
+      <div id="navBackdrop" class="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"></div>
+      <div class="absolute inset-y-0 left-0 w-64 bg-white p-4 shadow-card dark:bg-slate-900">
+        <div class="mb-4 flex items-center justify-between">
+          <span class="font-semibold">{{.Site}}</span>
+          <button type="button" id="navClose" class="grid size-11 place-items-center rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="关闭菜单">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="size-4">
+              <path d="M6 6l12 12M18 6L6 18" stroke-linecap="round" />
+            </svg>
+          </button>
+        </div>
+        <nav class="flex flex-col gap-1 text-[15px]">
+          <a href="/console" data-nav="/console" class="rounded-xl px-3 py-3 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">设备</a>
+          <a href="/questions" data-nav="/questions" class="rounded-xl px-3 py-3 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">题库</a>
+          <a href="/coverage" data-nav="/coverage" class="rounded-xl px-3 py-3 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">覆盖矩阵</a>
+          <a href="/app-versions" data-nav="/app-versions" class="rounded-xl px-3 py-3 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">App 版本</a>
+          <a href="/audit" data-nav="/audit" class="rounded-xl px-3 py-3 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">操作日志</a>
+          <a href="/" data-nav="/" class="rounded-xl px-3 py-3 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">官网</a>
+          <a href="/logout" class="mt-2 rounded-xl px-3 py-3 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800">退出登录</a>
+        </nav>
+      </div>
     </div>
-  </div>
-</header>
+
+    <div class="min-w-0 flex-1">
 {{end}}
 
 {{define "foot"}}
-<footer class="mx-auto max-w-5xl px-4 py-8 text-xs text-slate-400">{{.Site}} · 本地部署版 · 支持离线管控</footer>
+    </div>
+
+    <footer class="px-4 py-8 text-[13px] text-slate-400 lg:px-8">{{.Site}} · 本地部署版 · 支持离线管控</footer>
+  </div>
+</div>
+
+<script>
+  (function () {
+    // 当前页高亮：按 pathname 匹配 data-nav，模板不用各自传 active
+    var path = location.pathname.replace(/\/$/, "") || "/console";
+    Array.prototype.forEach.call(document.querySelectorAll("[data-nav]"), function (a) {
+      var target = a.getAttribute("data-nav");
+      var hit = target === "/console"
+        ? path.indexOf("/console") === 0 || path.indexOf("/devices") === 0
+        : path.indexOf(target) === 0;
+      if (hit) {
+        a.classList.add("bg-brand-50", "font-medium", "text-brand-700");
+        a.classList.add("dark:bg-brand-950/40", "dark:text-brand-200");
+      }
+    });
+
+    var drawer = document.getElementById("navDrawer");
+    var openBtn = document.getElementById("navOpen");
+    var closeBtn = document.getElementById("navClose");
+    var backdrop = document.getElementById("navBackdrop");
+    function hide() { if (drawer) drawer.classList.add("hidden"); }
+    function show() { if (drawer) drawer.classList.remove("hidden"); }
+    if (openBtn) openBtn.addEventListener("click", show);
+    if (closeBtn) closeBtn.addEventListener("click", hide);
+    if (backdrop) backdrop.addEventListener("click", hide);
+  })();
+</script>
+</body>
+</html>
+{{end}}
+
+{{/* 登录 / 安装向导用：没有侧边栏，只要页脚和收尾 */}}
+{{define "footSimple"}}
+<footer class="px-4 py-8 text-center text-[13px] text-slate-400">{{.Site}} · 本地部署版</footer>
 </body>
 </html>
 {{end}}

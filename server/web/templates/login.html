@@ -1,8 +1,8 @@
 {{template "head" .}}
 <main class="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4">
   <a href="/" class="mb-8 block text-center">
-    <div class="mx-auto mb-4 grid size-14 place-items-center rounded-2xl bg-indigo-600 text-2xl text-white">守</div>
-    <h1 class="text-2xl font-semibold">{{.Site}}</h1>
+    <div class="mx-auto mb-4 grid size-14 place-items-center rounded-2xl bg-brand-600 text-2xl text-white">守</div>
+    <h1 class="text-[32px] font-bold leading-tight tracking-tight">{{.Site}}</h1>
     <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">登录后管理孩子的设备、应用与时间</p>
   </a>
 
@@ -12,12 +12,12 @@
     {{end}}
     <label class="mb-1 block text-sm font-medium" for="username">账号</label>
     <input id="username" name="username" autocomplete="username" required
-      class="mb-4 h-12 w-full rounded-xl border border-slate-200 bg-white px-4 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950">
+      class="mb-4 h-12 w-full rounded-xl border border-slate-200 bg-white px-4 text-sm outline-none focus:border-brand-500 dark:border-slate-700 dark:bg-slate-950">
     <label class="mb-1 block text-sm font-medium" for="password">密码</label>
     <input id="password" name="password" type="password" autocomplete="current-password" required
-      class="mb-6 h-12 w-full rounded-xl border border-slate-200 bg-white px-4 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950">
-    <button type="submit" class="h-12 w-full rounded-xl bg-indigo-600 text-sm font-medium text-white hover:bg-indigo-500">登录</button>
+      class="mb-6 h-12 w-full rounded-xl border border-slate-200 bg-white px-4 text-sm outline-none focus:border-brand-500 dark:border-slate-700 dark:bg-slate-950">
+    <button type="submit" class="h-12 w-full rounded-xl bg-brand-600 text-sm font-medium text-white hover:bg-brand-500">登录</button>
     <p class="mt-4 text-center text-xs text-slate-400">账号由安装向导创建；忘记密码可删除 config.json 后重新安装</p>
   </form>
 </main>
-{{template "foot" .}}
+{{template "footSimple" .}}

@@ -41,7 +41,7 @@ import com.family.guard.ui.components.localizedError
 import com.family.guard.ui.components.IosCard
 import com.family.guard.ui.components.IosPrimaryButton
 import com.family.guard.ui.components.copyToClipboard
-import com.family.guard.ui.theme.IosColors
+import com.family.guard.ui.theme.BrandColors
 
 @Composable
 fun DevicesScreen(
@@ -167,7 +167,7 @@ private fun DeviceCard(device: DeviceDto, onClick: () -> Unit) {
                 modifier = Modifier
                     .size(10.dp)
                     .background(
-                        if (device.online) IosColors.Green else MaterialTheme.colorScheme.outline,
+                        if (device.online) BrandColors.Success else MaterialTheme.colorScheme.outline,
                         CircleShape,
                     ),
             )

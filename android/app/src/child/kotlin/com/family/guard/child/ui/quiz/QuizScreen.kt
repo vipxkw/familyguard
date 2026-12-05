@@ -34,6 +34,10 @@ import com.family.guard.ui.components.ErrorState
 import com.family.guard.ui.components.GuardTopBar
 import com.family.guard.ui.components.LoadingState
 import com.family.guard.ui.components.IosPrimaryButton
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
 
 @Composable
 fun QuizScreen(
@@ -92,38 +96,70 @@ fun QuizScreen(
                 }
 
                 items(current.questions, key = { it.id }) { question ->
-                    Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = question.title,
+                            style = MaterialTheme.typography.headlineMedium,
+                        )
+                        Spacer(Modifier.height(12.dp))
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp)
                                 .selectableGroup(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Text(
-                                text = question.title,
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                            Spacer(Modifier.height(8.dp))
                             question.options.forEachIndexed { index, option ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(48.dp)
-                                        .selectable(
-                                            selected = current.answers[question.id] == index,
-                                            onClick = { viewModel.select(question.id, index) },
-                                            enabled = !current.submitted,
-                                            role = Role.RadioButton,
-                                        ),
-                                    verticalAlignment = Alignment.CenterVertically,
+                                val picked = current.answers[question.id] == index
+                                // 选项做成整块可点的大行：孩子单手也点得准
+                                Surface(
+                                    onClick = { viewModel.select(question.id, index) },
+                                    enabled = !current.submitted,
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = if (picked) {
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surface
+                                    },
+                                    border = androidx.compose.foundation.BorderStroke(
+                                        width = if (picked) 2.dp else 1.dp,
+                                        color = if (picked) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.outline
+                                        },
+                                    ),
+                                    modifier = Modifier.fillMaxWidth(),
                                 ) {
-                                    RadioButton(
-                                        selected = current.answers[question.id] == index,
-                                        onClick = null,
-                                        enabled = !current.submitted,
-                                    )
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(text = option, style = MaterialTheme.typography.bodyMedium)
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 56.dp)
+                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = ('A' + index).toString(),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = if (picked) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                        )
+                                        Spacer(Modifier.width(12.dp))
+                                        Text(
+                                            text = option,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        if (picked) {
+                                            Text(
+                                                text = "✓",
+                                                color = MaterialTheme.colorScheme.primary,
+                                                style = MaterialTheme.typography.titleMedium,
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }

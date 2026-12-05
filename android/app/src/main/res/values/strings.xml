@@ -257,6 +257,7 @@
     <string name="parent_apps_no_system">这台设备没有系统应用</string>
     <string name="parent_apps_no_user">没有非系统应用</string>
     <string name="parent_policy_title">时间规则</string>
+    <string name="parent_policy_summary">每日 %1$d 分钟</string>
     <string name="parent_policy_other">其他限制</string>
     <string name="parent_policy_edit">编辑时间规则</string>
     <string name="parent_policy_daily_desc">每天可用总时长，0 表示不限制。</string>

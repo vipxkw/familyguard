@@ -57,6 +57,10 @@ class GuardService : Service() {
     private var lastEvalAt = 0L
     /** 上一次宵禁检查的时间：整机规则按 2 秒核一次就够。 */
     private var lastCurfewCheckAt = 0L
+    /** 开机后的「图标可见窗口」是否已经收回（只做一次）。 */
+    private var bootIconRehidden = false
+    /** 图标可见窗口的起点：服务启动时刻，而不是系统开机时刻。 */
+    private var iconWindowStart = 0L
     /** 无障碍是否就绪（每 10 秒在 refreshGates 里刷新），决定轮询频率。 */
     @Volatile
     private var accessibilityReady = false
@@ -75,6 +79,14 @@ class GuardService : Service() {
         createChannel()
         startForegroundCompat()
         GuardRuntime.setServiceRunning(true)
+        // 开机先把图标露出来 10 分钟：家长如果在「应用信息 → 结束运行」把应用停掉过，
+        // 隐藏的图标 + 失效的暗码会让人彻底进不来；重启后这段窗口保证一定能进去。
+        iconWindowStart = android.os.SystemClock.elapsedRealtime()
+        scope.launch {
+            if (runCatching { ServiceLocator.policyStore.hideIcon() }.getOrDefault(false)) {
+                runCatching { GuardEnforcer.applyLauncherIcon(this@GuardService, false) }
+            }
+        }
         scope.launch { loop() }
     }
 

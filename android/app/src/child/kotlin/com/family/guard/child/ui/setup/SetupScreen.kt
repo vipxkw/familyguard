@@ -219,6 +219,12 @@ fun SetupScreen(
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                             )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = stringResource(R.string.child_hide_icon_warning),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
                             if (current.permissions.hideIcon) {
                                 Spacer(Modifier.height(8.dp))
                                 Text(

@@ -245,6 +245,7 @@
     <string name="child_entry_title">应用入口</string>
     <string name="child_hide_icon_title">隐藏桌面图标</string>
     <string name="child_hide_icon_desc">桌面与应用列表里不再显示入口；管控、拦截、用量统计照常运行。</string>
+    <string name="child_hide_icon_warning">注意：在本机「应用信息 → 结束运行」会把应用彻底停掉，此后图标、暗码、通知全部失效。真进不去时重启手机——重启后会先显示图标 10 分钟。</string>
     <string name="child_entry_code_label">拨号暗码（4~8 位数字）</string>
     <string name="child_entry_code_dial">拨号盘输入 %1$s 可直接打开（不需要无障碍）</string>
     <string name="child_hide_icon_hint">进入方式：\n① 拨号盘输入 ##管控密码##（需无障碍开启，一步进入）；\n② 拨号盘输入下面的暗码（不需要无障碍，进来后再输密码）；\n③ 点常驻通知。三条都可以。</string>

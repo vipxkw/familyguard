@@ -101,14 +101,31 @@ object GuardEnforcer {
         }
     }
 
-    /** 找出挂在 MainActivity 上的桌面别名（ActivityInfo.targetActivity 非空的那个）。 */
-    private fun launcherAlias(context: Context): ComponentName? = runCatching {
-        val pm = context.packageManager
-        val info = pm.getPackageInfo(context.packageName, android.content.pm.PackageManager.GET_ACTIVITIES)
-        info.activities
-            ?.firstOrNull { it.targetActivity != null && it.name.endsWith("LauncherEntry") }
-            ?.let { ComponentName(it.packageName, it.name) }
-    }.getOrNull()
+    /**
+     * 找出桌面别名的真实组件。
+     *
+     * alias 的类名用的是 manifest 的 namespace（`com.family.guard.LauncherEntry`），
+     * 而 applicationId 是 `com.family.guard.child`——两者拼起来不是一回事。
+     * 这里按「namespace 全名」「applicationId 全名」两个候选去问系统哪个真实存在，
+     * 不猜也不依赖命名规则。
+     */
+    private fun launcherAlias(context: Context): ComponentName? {
+        val pkg = context.packageName
+        val candidates = listOf(
+            ComponentName(pkg, "com.family.guard.LauncherEntry"),
+            ComponentName(pkg, pkg + ".LauncherEntry"),
+        )
+        return candidates.firstOrNull {
+            // 必须带 MATCH_DISABLED_COMPONENTS：图标一旦被隐藏，这个别名就是 disabled 状态，
+            // 默认查询查不到它 —— 于是「恢复图标」永远找不到组件，人就再也进不来了。
+            runCatching {
+                context.packageManager.getActivityInfo(
+                    it,
+                    android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS,
+                )
+            }.isSuccess
+        }
+    }
 
     fun init(context: Context) {
         val app = context.applicationContext
@@ -127,10 +144,6 @@ object GuardEnforcer {
         // 上一轮进程若在「临时冻结」状态里退出，这里先把它们放出来，
         // 再交给守护循环按最新策略重新判定。
         ChildScope.scope.launch { runCatching { clearStaleLockSuspensions() } }
-        // 每次启动把图标状态与偏好对齐：换机恢复、清数据后都能回到正确状态
-        ChildScope.scope.launch {
-            runCatching { applyLauncherIcon(app, ServiceLocator.policyStore.hideIcon()) }
-        }
         if (created is DeviceOwnerEngine) {
             created.protectFromUninstall(app.packageName, true)
             created.restrictUnknownSources(true)

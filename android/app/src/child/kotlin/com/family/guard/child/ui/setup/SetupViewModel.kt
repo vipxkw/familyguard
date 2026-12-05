@@ -36,8 +36,10 @@ data class PermissionState(
     val selectedMode: GuardMode? = null,
     /** 家长是否已经解除管控：界面据此显示「已关闭」，而不是装作还在正常管控。 */
     val released: Boolean = false,
-    /** 是否隐藏桌面图标（入口改为拨号 ##密码##）。 */
+    /** 是否隐藏桌面图标（入口改为拨号暗码）。 */
     val hideIcon: Boolean = false,
+    /** 拨号入口暗码，家长可自定义（4~8 位数字）。 */
+    val entryCode: String = "8848",
 )
 
 /** 解除管控后的结果，用来告诉用户还有哪一步需要手动做。 */
@@ -93,6 +95,7 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
                     suPresent = withContext(Dispatchers.IO) { RootShell.hasSuBinary() },
                     modeLabel = GuardRuntime.mode.value.name,
                     hideIcon = runCatching { ServiceLocator.policyStore.hideIcon() }.getOrDefault(false),
+                    entryCode = runCatching { ServiceLocator.policyStore.entryCode() }.getOrDefault("8848"),
                     selectedMode = selected,
                     released = released,
                 )
@@ -108,7 +111,19 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** 隐藏 / 恢复桌面图标。隐藏后入口是拨号盘 ##管控密码##。 */
+    /**
+     * 修改拨号入口暗码。只收 4~8 位数字（太短容易被撞，太长不好记），
+     * 不足 4 位不落盘，避免把入口改成用不了的码。
+     */
+    fun setEntryCode(raw: String) {
+        val code = raw.filter { it.isDigit() }.take(8)
+        if (code.length < 4) return
+        viewModelScope.launch {
+            runCatching { ServiceLocator.policyStore.saveEntryCode(code) }
+        }
+    }
+
+    /** 隐藏 / 恢复桌面图标。隐藏后入口是拨号盘 ##管控密码## 或 *#*#暗码#*#*。 */
     fun setHideIcon(hidden: Boolean) {
         viewModelScope.launch {
             runCatching { ServiceLocator.policyStore.saveHideIcon(hidden) }

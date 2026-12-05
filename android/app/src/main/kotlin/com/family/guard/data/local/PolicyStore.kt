@@ -67,6 +67,14 @@ class PolicyStore(context: Context) {
         appContext.dataStore.edit { it[KEY_HIDE_ICON] = hidden }
     }
 
+    /** 隐藏图标后使用的拨号入口暗码（4~8 位数字）。默认 8848，家长可改。 */
+    suspend fun entryCode(): String =
+        (appContext.dataStore.data.first()[KEY_ENTRY_CODE] ?: DEFAULT_ENTRY_CODE)
+
+    suspend fun saveEntryCode(code: String) {
+        appContext.dataStore.edit { it[KEY_ENTRY_CODE] = code }
+    }
+
     /** 用户是否给过 root 授权：记住它，重启后不必再弹一次 su 授权框。 */
     suspend fun rootGranted(): Boolean = appContext.dataStore.data.first()[KEY_ROOT_GRANTED] ?: false
 
@@ -221,6 +229,8 @@ class PolicyStore(context: Context) {
         private val KEY_CHILD_MODE = stringPreferencesKey("child_mode")
         private val KEY_ROOT_GRANTED = booleanPreferencesKey("root_granted")
         private val KEY_HIDE_ICON = booleanPreferencesKey("hide_icon")
+        private val KEY_ENTRY_CODE = stringPreferencesKey("entry_code")
+        const val DEFAULT_ENTRY_CODE = "8848"
 
         /** 记录我们主动暂停过的包名，解锁时据此恢复，避免误伤其他应用。 */
         private val KEY_SUSPENDED = stringSetPreferencesKey("suspended_pkgs")

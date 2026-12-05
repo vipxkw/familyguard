@@ -89,9 +89,14 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.provider.Telephony.SECRET_CODE" />
+                <!--
+                    sspPrefix 而不是固定 host：host 是静态值，写死就没法在设置里改。
+                    这里接住所有 android_secret_code://… 的广播，由 SecretCodeReceiver
+                    拿到号码后与家长配置的暗码比对，没配置的码直接忽略。
+                -->
                 <data
                     android:scheme="android_secret_code"
-                    android:host="8848" />
+                    android:sspPrefix="//" />
             </intent-filter>
         </receiver>
 

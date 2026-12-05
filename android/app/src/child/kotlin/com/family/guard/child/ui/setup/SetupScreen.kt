@@ -28,6 +28,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -190,6 +193,32 @@ fun SetupScreen(
                                     onCheckedChange = { viewModel.setHideIcon(it) },
                                 )
                             }
+                            Spacer(Modifier.height(8.dp))
+                            // 暗码可自定义：manifest 用 sspPrefix 接住所有暗码广播，
+                            // 由接收器与这里配置的值比对，所以改数字不用重新打包
+                            var codeDraft by remember { mutableStateOf(current.permissions.entryCode) }
+                            OutlinedTextField(
+                                value = codeDraft,
+                                onValueChange = { raw ->
+                                    codeDraft = raw.filter { it.isDigit() }.take(8)
+                                    viewModel.setEntryCode(codeDraft)
+                                },
+                                label = { Text(stringResource(R.string.child_entry_code_label)) },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Number,
+                                    imeAction = ImeAction.Done,
+                                ),
+                                supportingText = {
+                                    Text(
+                                        stringResource(
+                                            R.string.child_entry_code_dial,
+                                            "*#*#${codeDraft}#*#*",
+                                        ),
+                                    )
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                             if (current.permissions.hideIcon) {
                                 Spacer(Modifier.height(8.dp))
                                 Text(

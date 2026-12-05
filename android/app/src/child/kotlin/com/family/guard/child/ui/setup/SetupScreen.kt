@@ -216,15 +216,28 @@ fun SetupScreen(
                     }
                 }
 
-                if (mode == GuardMode.ACCESSIBILITY) {
+                if (mode != null) {
+                    // 无障碍在**所有模式**下都要提示：设备所有者能冻结应用，但「识别前台」仍然靠轮询，
+                    // 中间那一两秒足够孩子操作应用了。开了无障碍才是「一启动就拦」。
                     item(key = "perm_accessibility") {
                         PermissionRow(
-                            title = stringResource(R.string.perm_accessibility_title),
-                            desc = stringResource(R.string.perm_accessibility_desc),
+                            title = stringResource(R.string.perm_accessibility_fast_title),
+                            desc = stringResource(R.string.perm_accessibility_fast_desc),
                             granted = current.permissions.accessibility,
-                            onOpen = { PermissionChecker.openAccessibility(context) },
+                            onOpen = {
+                                if (current.permissions.accessibility) {
+                                    PermissionChecker.openAccessibility(context)
+                                } else {
+                                    viewModel.enableAccessibility()
+                                }
+                            },
+                            actionText = if (current.permissions.accessibility) null
+                            else stringResource(R.string.perm_accessibility_fast_action),
                         )
                     }
+                }
+
+                if (mode == GuardMode.ACCESSIBILITY) {
                     item(key = "perm_overlay") {
                         PermissionRow(
                             title = stringResource(R.string.perm_overlay_title),

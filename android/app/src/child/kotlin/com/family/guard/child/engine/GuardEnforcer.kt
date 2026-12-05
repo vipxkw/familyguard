@@ -14,7 +14,6 @@ import com.family.guard.domain.model.Decision
 import com.family.guard.domain.model.GuardMode
 import com.family.guard.di.ServiceLocator
 import com.family.guard.child.service.ChildScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 
@@ -92,6 +91,36 @@ object GuardEnforcer {
             }
             onResult(ok, output.trim())
         }
+    }
+
+    /**
+     * 用 root 立刻把本应用的无障碍服务打开，用于「应用一启动就拦截」。
+     *
+     * 无障碍是唯一能做到毫秒级的通道：轮询 UsageStats 最快也有一两秒延迟，
+     * 那几秒足够孩子点开菜单、划两下，所以设备所有者 / Root 模式也必须开它，
+     * 只把它当「无障碍模式专用」是错的。
+     *
+     * 只在用户点按钮时调用，绝不自动改系统设置。
+     */
+    fun enableAccessibilityWithRoot(context: Context): Boolean {
+        if (!RootShell.probe()) return false
+        val self = ComponentName(
+            context,
+            com.family.guard.child.service.GuardAccessibilityService::class.java,
+        ).flattenToString()
+        val raw = RootShell.run("settings get secure enabled_accessibility_services").trim()
+        val current = if (raw == "null") "" else raw
+        if (!current.split(':').any { it.equals(self, ignoreCase = true) }) {
+            val value = if (current.isBlank()) self else "$current:$self"
+            RootShell.exec("settings put secure enabled_accessibility_services $value")
+        }
+        RootShell.exec("settings put secure accessibility_enabled 1")
+        // 系统侧生效有几十毫秒延迟，稍等一下再回读
+        repeat(5) {
+            if (PermissionChecker.isAccessibilityEnabled(context)) return true
+            Thread.sleep(200)
+        }
+        return PermissionChecker.isAccessibilityEnabled(context)
     }
 
     fun refreshEngine() {
@@ -218,9 +247,8 @@ object GuardEnforcer {
                 passMinutes = policy.quizPassMinutes,
             )
         )
-        // 先弹回桌面，避免孩子停留在被拦应用里；再拉起拦截页
-        GuardRuntime.goHome()
-        delay(120)
+        // 直接把拦截页盖在被拦应用上面，不再先跳一次桌面：
+        // 孩子看到的是「应用刚起来就被盖住」，而不是「应用 → 桌面 → 拦截页」两次跳转。
         launchLockScreen(context)
         reportBlocked(pkg, decision)
     }

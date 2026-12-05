@@ -133,6 +133,21 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * 开启无障碍服务：有 root 就直接写系统设置（一次点击即可生效），
+     * 没有 root 就跳到系统无障碍页让用户手动开。
+     */
+    fun enableAccessibility() {
+        viewModelScope.launch {
+            val context = getApplication<Application>()
+            val ok = withContext(Dispatchers.IO) {
+                runCatching { GuardEnforcer.enableAccessibilityWithRoot(context) }.getOrDefault(false)
+            }
+            if (!ok) PermissionChecker.openAccessibility(context)
+            refresh()
+        }
+    }
+
     /** 由家长在确认框里点「确定」后，先申请 root，拿到权限再执行 dpm set-device-owner。 */
     fun activateDeviceOwner(onDone: (Boolean) -> Unit) {
         val context = getApplication<Application>()

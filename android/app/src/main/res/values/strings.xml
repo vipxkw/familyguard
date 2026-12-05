@@ -77,6 +77,9 @@
     <string name="perm_overlay_desc">在受限应用上方立即显示拦截页</string>
     <string name="perm_accessibility_title">无障碍服务</string>
     <string name="perm_accessibility_desc">识别当前前台应用并跳转拦截页</string>
+    <string name="perm_accessibility_fast_title">即时拦截（建议开启）</string>
+    <string name="perm_accessibility_fast_desc">开启后孩子一打开应用就会立刻弹拦截页；不开启只能每隔几秒检查一次，那几秒够他先玩一会儿了。</string>
+    <string name="perm_accessibility_fast_action">开启</string>
     <string name="perm_admin_title">设备管理员</string>
     <string name="perm_admin_desc">防止孩子直接卸载应用</string>
     <string name="perm_battery_title">后台运行不受限</string>

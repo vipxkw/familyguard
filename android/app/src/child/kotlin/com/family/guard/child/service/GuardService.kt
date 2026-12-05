@@ -124,7 +124,9 @@ class GuardService : Service() {
     private fun loopInterval(): Long {
         if (!GuardRuntime.canEnforce) return 5_000L
         if (!isScreenOn()) return 5_000L
-        if (accessibilityReady) return 1_500L
+        // 无障碍事件有时会被系统合并/延迟（实测点击到判定能到 3 秒），
+        // 轮询不再按 1.5 秒兜，统一 400ms：一次 queryEvents 是几毫秒的 binder 调用。
+        if (accessibilityReady) return 400L
         if (GuardRuntime.lockState.value != null) return 800L
         return 400L
     }

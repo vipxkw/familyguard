@@ -37,8 +37,17 @@ class GuardAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
+        // 诊断：确认系统到底有没有把「窗口切换」事件送过来
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            android.util.Log.i(
+                "GuardTrace",
+                "窗口切换 pkg=${event.packageName} cls=${event.className} canEnforce=${GuardRuntime.canEnforce}",
+            )
+        }
         when (event.eventType) {
-            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> onWindowChanged(event)
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
+            AccessibilityEvent.TYPE_WINDOWS_CHANGED,
+            -> onWindowChanged(event)
             // 隐藏图标后，家长从拨号盘输入 ##管控密码## 进来
             AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> onDialerText(event)
             else -> Unit
@@ -46,11 +55,21 @@ class GuardAccessibilityService : AccessibilityService() {
     }
 
     private fun onWindowChanged(event: AccessibilityEvent) {
-        // 只有真正在管控时才动作。未激活 / 引导未完成 / 已解除管控时，
-        // 连「退出卸载页」这种小动作也不能做，否则用户既关不掉也卸不掉。
-        if (!GuardRuntime.canEnforce) return
+        // 这里**不能**再判 canEnforce：事件通常比 refreshGates 早到，
+        // 之前在这里 return 掉，等于把最快的那条路废了，只能等 1.5 秒轮询。
+        // 真正的管控开关在 GuardEnforcer.handleForeground 里还会再判一次。
         val pkg = event.packageName?.toString() ?: return
         if (pkg == packageName) return
+
+        // TYPE_WINDOWS_CHANGED 很密，只对它节流；WINDOW_STATE_CHANGED 是真正的切换信号，不能丢
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (now - lastWindowEventAt < 120) return
+            lastWindowEventAt = now
+            // 诊断：WINDOWS_CHANGED 通常早于 WINDOW_STATE_CHANGED，
+            // 如果这里能拿到包名，就可以把拦截提前到「窗口建出来」的瞬间
+            android.util.Log.i("GuardTrace", "窗口变化 pkg=${event.packageName} canEnforce=${GuardRuntime.canEnforce}")
+        }
 
         // 卸载确认弹窗：没有 DeviceOwner 时无法阻止卸载，但可以退出卸载页并上报
         val cls = event.className?.toString().orEmpty()
@@ -115,6 +134,7 @@ class GuardAccessibilityService : AccessibilityService() {
             pkg == "com.miui.dialer"
 
     private var lastSecretAt = 0L
+    private var lastWindowEventAt = 0L
 
     private companion object {
         /** ## 6 位数字 ##：4~8 位都收，兼容家长设置的密码长度。 */

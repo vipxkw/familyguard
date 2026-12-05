@@ -50,6 +50,16 @@ class LockGateActivity : android.app.Activity() {
         GuardRuntime.setLockVisible(true)
     }
 
+    /**
+     * 本页真正上屏（拿到窗口焦点）时撤掉兜底的悬浮层。
+     * 启动慢时 showLockUi 在 350ms 后会先用悬浮层顶上，本页随后才建好；
+     * 两个拦截页叠着，输入状态各算各的，必须只留一个。
+     */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && !isFinishing && LockOverlay.isShowing) LockOverlay.hide()
+    }
+
     override fun onPause() {
         GuardRuntime.setLockVisible(false)
         super.onPause()

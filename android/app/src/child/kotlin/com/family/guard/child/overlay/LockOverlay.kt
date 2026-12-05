@@ -64,8 +64,6 @@ object LockOverlay {
     @Volatile
     private var pending = false
     private var scope: CoroutineScope? = null
-    private var pinValue: StringBuilder? = null
-    private var errorText: TextView? = null
 
     val isShowing: Boolean get() = root != null || pending
 
@@ -117,8 +115,6 @@ object LockOverlay {
             val view = root ?: return@post
             root = null
             bound = null
-            pinValue = null
-            errorText = null
             runCatching { windowManager?.removeViewImmediate(view) }
         }
     }
@@ -228,9 +224,20 @@ object LockOverlay {
         }
         column.addView(pinLabel)
 
+        // 输入状态必须跟着**这一个**界面走，不能放在 object 字段里：
+        // 拦截页 Activity 启动慢时，350ms 后悬浮层会先顶上，随后 Activity 才建好；
+        // 之前后建的那个会把共用的 pinValue 覆盖掉，家长在最上面的悬浮层输密码，
+        // 点「确定」读到的却是被盖住那层的空密码 —— 表现就是「点了没反应」。
         val pin = StringBuilder()
-        pinValue = pin
         val maxDigits = 6
+        // 错误提示先建好（位置在键盘下面，见下方 addView），供 refreshPin 就地清空
+        val error = TextView(context).apply {
+            text = ""
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextColor(Color.parseColor(if (dark) "#F87171" else "#DC2626"))
+            gravity = Gravity.CENTER
+            setPadding(0, dp(context, 4), 0, 0)
+        }
 
         val display = TextView(context).apply {
             text = ""
@@ -250,7 +257,7 @@ object LockOverlay {
         // 自带数字键盘：不依赖系统输入法，也就不会有 IME 反复挂载导致的闪屏
         fun refreshPin() {
             display.text = if (pin.isEmpty()) "" else "●".repeat(pin.length)
-            errorText?.text = ""
+            error.text = ""
         }
         fun press(digit: Char) {
             if (pin.length >= maxDigits) return
@@ -303,14 +310,6 @@ object LockOverlay {
         ))
         column.addView(keypad)
 
-        val error = TextView(context).apply {
-            text = ""
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            setTextColor(Color.parseColor(if (dark) "#F87171" else "#DC2626"))
-            gravity = Gravity.CENTER
-            setPadding(0, dp(context, 4), 0, 0)
-        }
-        errorText = error
         column.addView(error)
 
         val confirm = Button(context).apply {
@@ -323,7 +322,7 @@ object LockOverlay {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 dp(context, 46),
             ).apply { topMargin = dp(context, 12) }
-            setOnClickListener { submitPin(context, state) }
+            setOnClickListener { submitPin(context, state, pin, error) }
         }
         column.addView(confirm)
 
@@ -409,8 +408,8 @@ object LockOverlay {
         update(4, remainingLine(context, state))
     }
 
-    private fun submitPin(context: Context, state: LockState) {
-        val pin = pinValue?.toString().orEmpty()
+    private fun submitPin(context: Context, state: LockState, pinInput: StringBuilder, error: TextView?) {
+        val pin = pinInput.toString()
         if (pin.isBlank()) return
         if (scope == null) {
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -420,8 +419,8 @@ object LockOverlay {
                 runCatching { ServiceLocator.repository.cachedPolicy() }.getOrNull()
             }
             if (policy == null || !policy.pinMatches(pin)) {
-                errorText?.text = context.getString(R.string.lock_pin_error)
-                pinValue?.clear()
+                error?.text = context.getString(R.string.lock_pin_error)
+                pinInput.clear()
                 return@launch
             }
             val key = if (state.globalPass || state.pkg == GuardEnforcer.GLOBAL_PASS) {

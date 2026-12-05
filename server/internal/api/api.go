@@ -54,7 +54,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /setup", s.actionSetup)
 	mux.HandleFunc("GET /", s.pageLanding)
 	mux.HandleFunc("GET /healthz", s.handleHealth)
-	mux.Handle("GET /uploads/", http.StripPrefix("/uploads/", http.FileServer(http.Dir(s.UploadDir))))
+	mux.Handle("GET /uploads/", http.StripPrefix("/uploads/", noIndexFileServer(s.UploadDir)))
 
 	// 家长端 API
 	mux.HandleFunc("POST /api/login", s.handleLogin)
@@ -114,6 +114,19 @@ func logRequests(next http.Handler) http.Handler {
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			log.Printf("%s %s %s", r.Method, r.URL.Path, time.Since(start))
 		}
+	})
+}
+
+// noIndexFileServer 提供静态文件，但拒绝目录索引。
+// 默认的 http.FileServer 会把上传目录列成一张表，等于把服务器上所有 APK 对外公开。
+func noIndexFileServer(dir string) http.Handler {
+	fs := http.FileServer(http.Dir(dir))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "" || strings.HasSuffix(r.URL.Path, "/") {
+			http.NotFound(w, r)
+			return
+		}
+		fs.ServeHTTP(w, r)
 	})
 }
 
@@ -223,6 +236,20 @@ func (s *Server) handleUpdatePolicy(w http.ResponseWriter, r *http.Request, uid 
 		writeError(w, 400, "策略格式错误")
 		return
 	}
+	// 客户端 PUT 回来的是整份策略，但它不该、也无法决定服务端权威字段：
+	// 密码哈希只在服务端算，版本号由服务端递增，UpdatedAt 由 SavePolicy 打时间戳。
+	// 少了这一步，家长 App 每保存一次策略就把管控密码抹掉，孩子端随即失去解锁依据。
+	old, _ := s.Store.Policy(dev.ID)
+	if old.AppPasswordHash != "" || old.AppPasswordSalt != "" {
+		p.AppPasswordHash = old.AppPasswordHash
+		p.AppPasswordSalt = old.AppPasswordSalt
+		p.AppPassword = ""
+	}
+	p.Version = old.Version + 1
+	// 顺手把明显越界的数值夹回来：孩子端拿到的上限不能超过一天，
+	// 答题奖励也不能是 0（否则答对也解不开）。
+	p.DailyLimitMinutes = clampInt(p.DailyLimitMinutes, 0, 1440)
+	p.QuizPassMinutes = clampInt(p.QuizPassMinutes, 1, 120)
 	if err := s.Store.SavePolicy(dev.ID, p); err != nil {
 		writeError(w, 500, "保存失败")
 		return
@@ -494,6 +521,18 @@ func (s *Server) handleChildUsage(w http.ResponseWriter, r *http.Request, dev mo
 	if rep.Date == "" {
 		rep.Date = time.Now().Format("2006-01-02")
 	}
+	// 日期必须是 YYYY-MM-DD：脏日期会让「今日用量」永远查不到，
+	// 也会把 7 天趋势图撑成一堆乱七八糟的横轴。
+	if _, err := time.Parse("2006-01-02", rep.Date); err != nil {
+		writeError(w, 400, "日期格式应为 YYYY-MM-DD")
+		return
+	}
+	if len(rep.Items) > 200 {
+		rep.Items = rep.Items[:200]
+	}
+	for i := range rep.Items {
+		rep.Items[i].Minutes = clampInt(rep.Items[i].Minutes, 0, 1440)
+	}
 	if err := s.Store.ReportUsage(dev.ID, rep); err != nil {
 		writeError(w, 500, "写入用量失败")
 		return
@@ -535,7 +574,7 @@ func (s *Server) handleAckCommand(w http.ResponseWriter, r *http.Request, dev mo
 		writeError(w, 400, "命令 ID 不合法")
 		return
 	}
-	s.Store.AckCommand(id)
+	s.Store.AckCommand(dev.ID, id)
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
 

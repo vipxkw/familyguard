@@ -14,22 +14,39 @@ import (
 
 // Hub 维护每台设备的 WebSocket 长连接，用于把「锁屏 / 同步」指令秒级送达。
 // 设备离线时不报错，指令仍留在 commands 表里等待轮询。
+//
+// gorilla/websocket 不允许对同一连接并发写：一次 Broadcast 和一次 Publish 撞在一起，
+// 就会写出交错的帧、甚至 panic。所以给每个连接配一把写锁。
 type Hub struct {
 	mu    sync.RWMutex
-	conns map[string]map[*websocket.Conn]struct{}
+	conns map[string]map[*websocket.Conn]*wsWriter
+}
+
+type wsWriter struct {
+	mu   sync.Mutex
+	conn *websocket.Conn
+}
+
+func (w *wsWriter) write(typ int, payload []byte) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.conn.SetWriteDeadline(time.Now().Add(3 * time.Second))
+	return w.conn.WriteMessage(typ, payload)
 }
 
 func NewHub() *Hub {
-	return &Hub{conns: make(map[string]map[*websocket.Conn]struct{})}
+	return &Hub{conns: make(map[string]map[*websocket.Conn]*wsWriter)}
 }
 
-func (h *Hub) add(deviceID string, conn *websocket.Conn) {
+func (h *Hub) add(deviceID string, conn *websocket.Conn) *wsWriter {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.conns[deviceID] == nil {
-		h.conns[deviceID] = make(map[*websocket.Conn]struct{})
+		h.conns[deviceID] = make(map[*websocket.Conn]*wsWriter)
 	}
-	h.conns[deviceID][conn] = struct{}{}
+	w := &wsWriter{conn: conn}
+	h.conns[deviceID][conn] = w
+	return w
 }
 
 func (h *Hub) remove(deviceID string, conn *websocket.Conn) {
@@ -60,17 +77,16 @@ func (h *Hub) Publish(deviceID string, payload any) {
 		return
 	}
 	h.mu.RLock()
-	targets := make([]*websocket.Conn, 0, len(h.conns[deviceID]))
-	for conn := range h.conns[deviceID] {
-		targets = append(targets, conn)
+	targets := make([]*wsWriter, 0, len(h.conns[deviceID]))
+	for _, w := range h.conns[deviceID] {
+		targets = append(targets, w)
 	}
 	h.mu.RUnlock()
 
-	for _, conn := range targets {
-		conn.SetWriteDeadline(time.Now().Add(3 * time.Second))
-		if err := conn.WriteMessage(websocket.TextMessage, raw); err != nil {
-			conn.Close()
-			h.remove(deviceID, conn)
+	for _, w := range targets {
+		if err := w.write(websocket.TextMessage, raw); err != nil {
+			w.conn.Close()
+			h.remove(deviceID, w.conn)
 		}
 	}
 }
@@ -117,7 +133,7 @@ func handleSocket(s *Server, w http.ResponseWriter, r *http.Request, dev model.D
 	if err != nil {
 		return
 	}
-	s.Hub.add(dev.ID, conn)
+	writer := s.Hub.add(dev.ID, conn)
 	defer func() {
 		s.Hub.remove(dev.ID, conn)
 		conn.Close()
@@ -148,8 +164,7 @@ func handleSocket(s *Server, w http.ResponseWriter, r *http.Request, dev model.D
 		case <-done:
 			return
 		case <-ticker.C:
-			conn.SetWriteDeadline(time.Now().Add(3 * time.Second))
-			if err := conn.WriteMessage(websocket.PingMessage, nil); err != nil {
+			if err := writer.write(websocket.PingMessage, nil); err != nil {
 				return
 			}
 		}

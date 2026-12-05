@@ -709,10 +709,24 @@ type DailyTotal struct {
 	Minutes int
 }
 
+// AddEvent 集中做长度截断：事件是设备上报的，字段长度完全由客户端决定，
+// 不截断的话一条几 MB 的 message 就能把日志表和日志页面撑坏。
 func (s *Store) AddEvent(deviceID, typ, pkg, message string) error {
 	_, err := s.db.Exec(`INSERT INTO events(device_id,type,pkg,message,at) VALUES(?,?,?,?,?)`,
-		deviceID, typ, pkg, message, time.Now().Unix())
+		deviceID, cut(typ, 32), cut(pkg, 128), cut(message, 500), time.Now().Unix())
 	return err
+}
+
+// cut 按「字符」而不是字节截断，避免把中文截成半个字。
+func cut(s string, n int) string {
+	if n <= 0 {
+		return ""
+	}
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n])
 }
 
 func (s *Store) Events(deviceID string, limit int) ([]model.Event, error) {
@@ -783,8 +797,11 @@ func (s *Store) PendingCommands(deviceID string) ([]model.Command, error) {
 	return out, rows.Err()
 }
 
-func (s *Store) AckCommand(id int64) error {
-	_, err := s.db.Exec(`UPDATE commands SET acked_at = ? WHERE id = ?`, time.Now().Unix(), id)
+// AckCommand 只允许确认属于自己的指令。
+// 少了 device_id 这个条件，任何一台已配对设备都能把别人设备上的锁屏指令标记成已执行。
+func (s *Store) AckCommand(deviceID string, id int64) error {
+	_, err := s.db.Exec(`UPDATE commands SET acked_at = ? WHERE id = ? AND device_id = ?`,
+		time.Now().Unix(), id, deviceID)
 	return err
 }
 

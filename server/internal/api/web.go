@@ -30,6 +30,30 @@ func LoadTemplates(site, dir string) *Templates {
 		"datetime": func(ts int64) string { return time.Unix(ts, 0).Format("01-02 15:04") },
 		"add":      func(a, b int) int { return a + b },
 		"minutes":  humanMinutes,
+		// clamp 保证写进 <input min/max> 的值一定落在合法区间。
+		// 少了这一步，库里存的 -1 会让浏览器判为非法控件，而控件又在隐藏面板里，
+		// 于是提交时只报 "An invalid form control ... is not focusable"，点保存毫无反应。
+		"clamp": func(v, lo, hi int) int {
+			if v < lo {
+				return lo
+			}
+			if v > hi {
+				return hi
+			}
+			return v
+		},
+		// hhmm 把库里的时间串规范成 <input type="time"> 能接受的形式，非法值退回默认值。
+		"hhmm": func(v string, def ...string) string {
+			fallback := ""
+			if len(def) > 0 {
+				fallback = def[0]
+			}
+			v = strings.TrimSpace(v)
+			if _, err := time.Parse("15:04", v); err != nil {
+				return fallback
+			}
+			return v
+		},
 		"pct": func(v, total int) int {
 			if total <= 0 {
 				return 0
@@ -516,12 +540,12 @@ func (s *Server) actionSavePolicy(w http.ResponseWriter, r *http.Request, uid in
 	old, _ := s.Store.Policy(dev.ID)
 
 	p := old
-	p.DailyLimitMinutes = atoiDefault(r.FormValue("dailyLimit"), old.DailyLimitMinutes)
+	p.DailyLimitMinutes = clampInt(atoiDefault(r.FormValue("dailyLimit"), old.DailyLimitMinutes), 0, 1440)
 	// 宵禁改成开关式：关掉就存空字符串，孩子端据此判定「没有宵禁」，
 	// 不能沿用旧值，否则家长关掉开关其实没生效。
 	if r.FormValue("bedtimeEnabled") == "on" {
-		p.BedtimeStart = orDefault(r.FormValue("bedtimeStart"), "21:30")
-		p.BedtimeEnd = orDefault(r.FormValue("bedtimeEnd"), "07:00")
+		p.BedtimeStart = normalizeTime(r.FormValue("bedtimeStart"), "21:30")
+		p.BedtimeEnd = normalizeTime(r.FormValue("bedtimeEnd"), "07:00")
 	} else {
 		p.BedtimeStart = ""
 		p.BedtimeEnd = ""
@@ -529,7 +553,8 @@ func (s *Server) actionSavePolicy(w http.ResponseWriter, r *http.Request, uid in
 	p.RequirePassword = r.FormValue("requirePassword") == "on"
 	p.QuizEnabled = r.FormValue("quizEnabled") == "on"
 	p.GuardSystem = r.FormValue("guardSystem") == "on"
-	p.QuizPassMinutes = atoiDefault(r.FormValue("quizPassMinutes"), old.QuizPassMinutes)
+	// 最少 1 分钟：存 0 会让页面上的 <input min="1"> 变成非法值
+	p.QuizPassMinutes = clampInt(atoiDefault(r.FormValue("quizPassMinutes"), old.QuizPassMinutes), 1, 120)
 	p.Version = old.Version + 1
 
 	// 密码只存哈希：sha256(salt|pin)，孩子端本地校验，服务端不再保存明文。
@@ -564,17 +589,21 @@ func (s *Server) actionSavePolicy(w http.ResponseWriter, r *http.Request, uid in
 	labels := r.Form["rule_label"]
 	limits := r.Form["rule_minutes"]
 	var rules []model.AppRule
+	seen := make(map[string]bool, len(pkgs))
 	for i, pkg := range pkgs {
 		pkg = strings.TrimSpace(pkg)
-		if pkg == "" {
+		if pkg == "" || seen[pkg] || len(rules) >= 200 {
 			continue
 		}
+		seen[pkg] = true
 		rule := model.AppRule{Package: pkg, Locked: locked[pkg]}
 		if i < len(labels) {
 			rule.Label = strings.TrimSpace(labels[i])
 		}
 		if i < len(limits) {
-			rule.DailyLimitMinutes = atoiDefault(limits[i], 0)
+			// 空值 = 不限时；负数是历史数据（「禁用」当初存的是 -1），统一归零，
+			// 免得再写回 <input min="0"> 里变成非法值。
+			rule.DailyLimitMinutes = clampInt(atoiDefault(limits[i], 0), 0, 1440)
 		}
 		rules = append(rules, rule)
 	}
@@ -608,10 +637,10 @@ func parseSchedules(r *http.Request) []model.ScheduleWindow {
 	allowedRaw := r.Form["schedule_allowed"]
 	var out []model.ScheduleWindow
 	for i := range starts {
-		start := strings.TrimSpace(starts[i])
+		start := normalizeTime(starts[i], "")
 		end := ""
 		if i < len(ends) {
-			end = strings.TrimSpace(ends[i])
+			end = normalizeTime(ends[i], "")
 		}
 		if start == "" || end == "" {
 			continue
@@ -623,7 +652,16 @@ func parseSchedules(r *http.Request) []model.ScheduleWindow {
 		if i < len(daysRaw) {
 			for _, part := range strings.Split(daysRaw[i], ",") {
 				if d, err := strconv.Atoi(strings.TrimSpace(part)); err == nil && d >= 1 && d <= 7 {
-					window.Days = append(window.Days, d)
+					dup := false
+					for _, exist := range window.Days {
+						if exist == d {
+							dup = true
+							break
+						}
+					}
+					if !dup {
+						window.Days = append(window.Days, d)
+					}
 				}
 			}
 		}
@@ -633,7 +671,7 @@ func parseSchedules(r *http.Request) []model.ScheduleWindow {
 		if i < len(allowedRaw) {
 			for _, pkg := range strings.Split(allowedRaw[i], ",") {
 				pkg = strings.TrimSpace(pkg)
-				if pkg != "" {
+				if pkg != "" && len(window.AllowedPackages) < 200 {
 					window.AllowedPackages = append(window.AllowedPackages, pkg)
 				}
 			}
@@ -667,6 +705,36 @@ func atoiDefault(raw string, def int) int {
 		return def
 	}
 	return v
+}
+
+// clampInt 把数值夹到合法区间，避免把非法值写进带 min/max 的表单控件。
+func clampInt(v, lo, hi int) int {
+	if v < lo {
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
+}
+
+// normalizeTime 把 “9:5” / “9:05” 这类写法统一成 “09:05”，非法值返回默认值。
+// <input type="time"> 只认 HH:MM，写进去一个别的格式，整个表单就废了。
+func normalizeTime(raw, def string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return def
+	}
+	parts := strings.Split(raw, ":")
+	if len(parts) != 2 {
+		return def
+	}
+	h, err1 := strconv.Atoi(parts[0])
+	m, err2 := strconv.Atoi(parts[1])
+	if err1 != nil || err2 != nil || h < 0 || h > 23 || m < 0 || m > 59 {
+		return def
+	}
+	return fmt.Sprintf("%02d:%02d", h, m)
 }
 
 func orDefault(raw, def string) string {

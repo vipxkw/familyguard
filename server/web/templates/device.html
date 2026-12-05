@@ -154,7 +154,7 @@
       <div class="mt-4 grid gap-4 sm:grid-cols-2">
         <label class="block text-sm">
           <span class="mb-1 block text-slate-600 dark:text-slate-300">每日可用时长（分钟）</span>
-          <input name="dailyLimit" type="number" min="0" max="1440" value="{{.Policy.DailyLimitMinutes}}"
+          <input name="dailyLimit" type="number" min="0" max="1440" value="{{clamp .Policy.DailyLimitMinutes 0 1440}}"
             class="input">
         </label>
       </div>
@@ -172,7 +172,7 @@
         <div id="quizField" class="mt-4 hidden">
           <label class="block text-sm">
             <span class="mb-1 block text-slate-600 dark:text-slate-300">每次答对奖励（分钟）</span>
-            <input name="quizPassMinutes" type="number" min="1" max="120" value="{{.Policy.QuizPassMinutes}}"
+            <input name="quizPassMinutes" type="number" min="1" max="120" value="{{clamp .Policy.QuizPassMinutes 1 120}}"
               class="input">
           </label>
         </div>
@@ -191,12 +191,12 @@
         <div id="bedtimeField" class="mt-4 hidden grid gap-3 sm:grid-cols-2">
           <label class="block text-sm">
             <span class="mb-1 block text-slate-600 dark:text-slate-300">开始时间</span>
-            <input name="bedtimeStart" type="time" value="{{if .Policy.BedtimeStart}}{{.Policy.BedtimeStart}}{{else}}21:30{{end}}"
+            <input name="bedtimeStart" type="time" value="{{hhmm .Policy.BedtimeStart "21:30"}}"
               class="input">
           </label>
           <label class="block text-sm">
             <span class="mb-1 block text-slate-600 dark:text-slate-300">结束时间</span>
-            <input name="bedtimeEnd" type="time" value="{{if .Policy.BedtimeEnd}}{{.Policy.BedtimeEnd}}{{else}}07:00{{end}}"
+            <input name="bedtimeEnd" type="time" value="{{hhmm .Policy.BedtimeEnd "07:00"}}"
               class="input">
           </label>
         </div>
@@ -241,7 +241,9 @@
         <div class="grid grid-cols-12 gap-2">
           <input name="rule_pkg" value="{{.Package}}" placeholder="com.example.app" class="input col-span-5" style="height:36px;font-size:13px">
           <input name="rule_label" value="{{.Label}}" placeholder="名称" class="input col-span-3" style="height:36px;font-size:13px">
-          <input name="rule_minutes" type="number" min="0" value="{{.DailyLimitMinutes}}" class="input col-span-2" style="height:36px;font-size:13px">
+          <input name="rule_minutes" type="number" min="0" max="1440"
+            value="{{if gt .DailyLimitMinutes 0}}{{clamp .DailyLimitMinutes 1 1440}}{{end}}"
+            placeholder="不限" class="input col-span-2" style="height:36px;font-size:13px">
           <label class="col-span-2 flex items-center gap-1 text-xs">
             <input type="checkbox" name="rule_locked" value="{{.Package}}" {{if .Locked}}checked{{end}} class="size-4 rounded border-slate-300">禁用
           </label>
@@ -253,7 +255,7 @@
         <div class="grid grid-cols-12 gap-2">
           <input name="rule_pkg" placeholder="com.example.app" class="input col-span-5" style="height:36px;font-size:13px">
           <input name="rule_label" placeholder="名称" class="input col-span-3" style="height:36px;font-size:13px">
-          <input name="rule_minutes" type="number" min="0" value="30" class="input col-span-2" style="height:36px;font-size:13px">
+          <input name="rule_minutes" type="number" min="0" max="1440" placeholder="不限" class="input col-span-2" style="height:36px;font-size:13px">
           <label class="col-span-2 flex items-center gap-1 text-xs">
             <input type="checkbox" name="rule_locked" class="size-4 rounded border-slate-300">禁用
           </label>
@@ -281,8 +283,8 @@
         <div class="grid grid-cols-12 gap-2">
           <input name="schedule_label" value="{{.Label}}" placeholder="名称" class="input col-span-2" style="height:36px;font-size:13px">
           <input name="schedule_days" value="{{range $i, $d := .Days}}{{if $i}},{{end}}{{$d}}{{end}}" placeholder="1,2,3" class="input col-span-2" style="height:36px;font-size:13px">
-          <input type="time" name="schedule_start" value="{{.Start}}" class="input col-span-2" style="height:36px;font-size:13px">
-          <input type="time" name="schedule_end" value="{{.End}}" class="input col-span-2" style="height:36px;font-size:13px">
+          <input type="time" name="schedule_start" value="{{hhmm .Start}}" class="input col-span-2" style="height:36px;font-size:13px">
+          <input type="time" name="schedule_end" value="{{hhmm .End}}" class="input col-span-2" style="height:36px;font-size:13px">
           <input name="schedule_allowed" value="{{range $i, $p := .AllowedPackages}}{{if $i}},{{end}}{{$p}}{{end}}" placeholder="允许的包名，逗号分隔" class="col-span-4 h-10 rounded-xl border border-slate-200 px-2 text-xs dark:border-slate-700 dark:bg-slate-950">
         </div>
         {{end}}
@@ -443,6 +445,33 @@
     if (!btn || btn.hasAttribute('hidden')) return;
     show(btn.getAttribute('data-tab'));
   });
+
+  // 切换到别的页签后，原面板只是 display:none，里面的控件仍然参与 HTML5 校验。
+  // 只要有一个值非法，浏览器就报 "An invalid form control ... is not focusable"
+  // 并静默拒绝提交 —— 表现就是「点保存没反应」。
+  // 这里把隐藏面板里的非法值就地改成合法值再重新提交，保证保存一定生效。
+  document.addEventListener('invalid', function (e) {
+    var el = e.target;
+    if (!el || !el.form) return;
+    if (el.offsetParent !== null) return; // 可见的控件照常交给浏览器提示
+    e.preventDefault();
+    if (el.type === 'number') {
+      var min = el.min === '' ? -Infinity : Number(el.min);
+      var max = el.max === '' ? Infinity : Number(el.max);
+      var v = Number(el.value);
+      if (!isFinite(v)) v = isFinite(min) ? min : 0;
+      if (v < min) v = min;
+      if (v > max) v = max;
+      el.value = String(v);
+    } else if (el.type === 'time') {
+      el.value = '';
+    } else {
+      el.value = '';
+    }
+    setTimeout(function () {
+      if (el.form.requestSubmit) el.form.requestSubmit(); else el.form.submit();
+    }, 0);
+  }, true);
 })();
 </script>
 

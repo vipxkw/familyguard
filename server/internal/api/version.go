@@ -13,6 +13,9 @@ import (
 	"familyguard/server/internal/model"
 )
 
+// maxAPKSize 单个安装包上限。够放正常 APK，又不至于一次上传就把磁盘写满。
+const maxAPKSize = 200 << 20
+
 // handleLatestAppVersion 供家长端 / 孩子端检查更新，无需登录。
 func (s *Server) handleLatestAppVersion(w http.ResponseWriter, r *http.Request) {
 	if !s.ready() {
@@ -81,8 +84,10 @@ func (s *Server) pageAppVersions(w http.ResponseWriter, r *http.Request, uid int
 // source=upload 时接收 APK 文件并落盘到上传目录；source=link 时直接保存外部下载地址，
 // 不占用服务器空间，适合 APK 放在对象存储 / 自有 CDN 的场景。
 func (s *Server) actionPublishVersion(w http.ResponseWriter, r *http.Request, uid int64) {
-	if err := r.ParseMultipartForm(64 << 20); err != nil {
-		http.Redirect(w, r, "/app-versions?error=表单解析失败", http.StatusSeeOther)
+	// 先卡总量再解析：否则一个超大请求就能把磁盘写满（multipart 只限制驻留内存的部分）。
+	r.Body = http.MaxBytesReader(w, r.Body, maxAPKSize)
+	if err := r.ParseMultipartForm(8 << 20); err != nil {
+		http.Redirect(w, r, "/app-versions?error=表单解析失败或文件过大（上限 200MB）", http.StatusSeeOther)
 		return
 	}
 	channel := r.FormValue("channel")

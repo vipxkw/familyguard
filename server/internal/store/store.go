@@ -916,7 +916,13 @@ func (s *Store) ReplaceApps(deviceID string, apps []model.InstalledApp) error {
 		if installedAt <= 0 {
 			installedAt = now
 		}
-		if _, err := stmt.Exec(deviceID, app.Package, app.Label, system, app.Version, installedAt, now); err != nil {
+		// 名字为空就落包名：空 label 会让家长端显示成「---」或者直接空行，
+		// 比包名更难排查。设备端解析失败时至少还能靠包名定位。
+		label := strings.TrimSpace(app.Label)
+		if label == "" {
+			label = app.Package
+		}
+		if _, err := stmt.Exec(deviceID, app.Package, label, system, app.Version, installedAt, now); err != nil {
 			return err
 		}
 	}
@@ -943,6 +949,14 @@ func (s *Store) ReplaceApps(deviceID string, apps []model.InstalledApp) error {
 		}
 	}
 	return nil
+}
+
+// AppLabel 取清单里某个包的显示名。规则没带名字时用它补齐。
+func (s *Store) AppLabel(deviceID, pkg string) string {
+	var label string
+	_ = s.db.QueryRow(`SELECT label FROM device_apps WHERE device_id = ? AND pkg = ?`,
+		deviceID, pkg).Scan(&label)
+	return strings.TrimSpace(label)
 }
 
 func (s *Store) Apps(deviceID string) ([]model.InstalledApp, error) {

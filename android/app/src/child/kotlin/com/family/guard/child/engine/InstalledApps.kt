@@ -29,7 +29,9 @@ object InstalledApps {
                 }.getOrNull()
                 InstalledAppDto(
                     pkg = info.packageName,
-                    label = runCatching { pm.getApplicationLabel(info).toString() }.getOrDefault(info.packageName),
+                    // 与拦截页/首页同一套解析：空名字回退 nonLocalizedLabel，再不行用包名，
+                    // 否则服务端会存下空 label，家长端只能显示包名
+                    label = AppLabels.of(context, info.packageName),
                     system = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0,
                     version = pkgInfo?.versionName.orEmpty(),
                     installedAt = pkgInfo?.firstInstallTime ?: 0L,

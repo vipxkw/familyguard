@@ -416,6 +416,11 @@ func (s *Server) actionAppRule(w http.ResponseWriter, r *http.Request, uid int64
 		http.Redirect(w, r, backToApps(r, dev.ID), http.StatusSeeOther)
 		return
 	}
+	// 表单没带名字（设备端上报时 label 为空、或老数据）就从清单里补，
+	// 否则规则会一直只显示包名，家长分不清那是哪个应用
+	if label == "" {
+		label = s.Store.AppLabel(dev.ID, pkg)
+	}
 	policy, _ := s.Store.Policy(dev.ID)
 
 	removeBlocked := func() {

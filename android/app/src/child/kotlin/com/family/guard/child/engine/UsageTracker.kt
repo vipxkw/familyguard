@@ -127,15 +127,7 @@ object UsageTracker {
         return lastPackage
     }
 
-    fun labelOf(context: Context, pkg: String): String {
-        return try {
-            val pm = context.packageManager
-            val info = pm.getApplicationInfo(pkg, 0)
-            pm.getApplicationLabel(info).toString()
-        } catch (t: Throwable) {
-            pkg
-        }
-    }
+    fun labelOf(context: Context, pkg: String): String = AppLabels.of(context, pkg)
 
     /**
      * 当前默认桌面包名。

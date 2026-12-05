@@ -61,14 +61,15 @@ class GuardAccessibilityService : AccessibilityService() {
         val pkg = event.packageName?.toString() ?: return
         if (pkg == packageName) return
 
-        // TYPE_WINDOWS_CHANGED 很密，只对它节流；WINDOW_STATE_CHANGED 是真正的切换信号，不能丢
+        // 节流必须**按包名**，不能只按时间：
+        // 桌面隐退（com.miui.home）和目标应用窗口出现（com.miui.calculator）
+        // 往往相隔只有十几毫秒，纯按 120ms 时间节流会把真正要拦的那条丢掉，
+        // 于是只能等 3 秒后的正式 Activity —— 这就是之前「拦截慢」的根因。
         if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
             val now = android.os.SystemClock.elapsedRealtime()
-            if (now - lastWindowEventAt < 120) return
+            if (pkg == lastWindowPkg && now - lastWindowEventAt < 120) return
             lastWindowEventAt = now
-            // 诊断：WINDOWS_CHANGED 通常早于 WINDOW_STATE_CHANGED，
-            // 如果这里能拿到包名，就可以把拦截提前到「窗口建出来」的瞬间
-            android.util.Log.i("GuardTrace", "窗口变化 pkg=${event.packageName} canEnforce=${GuardRuntime.canEnforce}")
+            lastWindowPkg = pkg
         }
 
         // 卸载确认弹窗：没有 DeviceOwner 时无法阻止卸载，但可以退出卸载页并上报
@@ -135,6 +136,7 @@ class GuardAccessibilityService : AccessibilityService() {
 
     private var lastSecretAt = 0L
     private var lastWindowEventAt = 0L
+    private var lastWindowPkg: String? = null
 
     private companion object {
         /** ## 6 位数字 ##：4~8 位都收，兼容家长设置的密码长度。 */

@@ -274,12 +274,19 @@ func (s *Server) actionLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = r.ParseForm()
 	username := strings.TrimSpace(r.FormValue("username"))
+	ip, now := clientIP(r), time.Now().Unix()
+	if s.loginLimiter.blocked(ip, now) {
+		http.Redirect(w, r, "/login?error="+template.URLQueryEscaper("尝试次数过多，请十分钟后再试"), http.StatusSeeOther)
+		return
+	}
 	uid, _, err := s.Store.Authenticate(username, r.FormValue("password"))
 	if err != nil {
+		s.loginLimiter.fail(ip, now)
 		s.Store.Audit(username, "login_failed", "", "网页密码错误", clientIP(r))
 		http.Redirect(w, r, "/login?error="+template.URLQueryEscaper("账号或密码不正确"), http.StatusSeeOther)
 		return
 	}
+	s.loginLimiter.reset(ip)
 	s.setSessionCookie(w, uid)
 	s.Store.Audit(username, "login", "", "网页登录", clientIP(r))
 	http.Redirect(w, r, "/console", http.StatusSeeOther)

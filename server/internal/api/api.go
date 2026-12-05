@@ -27,7 +27,8 @@ type Server struct {
 	TemplatesDir string
 	Templates    *Templates
 	Hub          *Hub
-	pairLimiter  *pairLimiter
+	pairLimiter  *failLimiter
+	loginLimiter *failLimiter
 }
 
 func New(st *store.Store, cfg config.Config, configPath, dataDir, templatesDir, staticDir string) *Server {
@@ -40,32 +41,30 @@ func New(st *store.Store, cfg config.Config, configPath, dataDir, templatesDir, 
 		StaticDir:    staticDir,
 		TemplatesDir: templatesDir,
 		Hub:          NewHub(),
-		pairLimiter:  &pairLimiter{fails: map[string][]int64{}},
+		pairLimiter:  newFailLimiter(10),
+		loginLimiter: newFailLimiter(8),
 	}
 	_ = os.MkdirAll(s.UploadDir, 0o755)
 	s.Templates = LoadTemplates(cfg.SiteName, templatesDir)
 	return s
 }
 
-// pairLimiter 限制单个 IP 的配对失败次数。
-// 配对码只有 6 位且长期不变，不限速的话一百万次请求就能把陌生设备绑到别人账号上。
+// failLimiter 按 IP 限制失败次数，配对码和登录共用：
+// 两者都是「6 位左右的口令 + 无锁定」，不限速就等于允许离线爆破。
 // 内存计数：单实例部署够用；多实例要换成数据库或 Redis。
-type pairLimiter struct {
-	mu    sync.Mutex
-	fails map[string][]int64
+type failLimiter struct {
+	mu     sync.Mutex
+	fails  map[string][]int64
+	window int64
+	limit  int
 }
 
-const (
-	pairFailWindow = 10 * 60
-	pairFailLimit  = 10
-)
-
-func (l *pairLimiter) blocked(ip string, now int64) bool {
+func (l *failLimiter) blocked(ip string, now int64) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	kept := make([]int64, 0, len(l.fails[ip]))
 	for _, ts := range l.fails[ip] {
-		if now-ts < pairFailWindow {
+		if now-ts < l.window {
 			kept = append(kept, ts)
 		}
 	}
@@ -74,19 +73,23 @@ func (l *pairLimiter) blocked(ip string, now int64) bool {
 		return false
 	}
 	l.fails[ip] = kept
-	return len(kept) >= pairFailLimit
+	return len(kept) >= l.limit
 }
 
-func (l *pairLimiter) fail(ip string, now int64) {
+func (l *failLimiter) fail(ip string, now int64) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.fails[ip] = append(l.fails[ip], now)
 }
 
-func (l *pairLimiter) reset(ip string) {
+func (l *failLimiter) reset(ip string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	delete(l.fails, ip)
+}
+
+func newFailLimiter(limit int) *failLimiter {
+	return &failLimiter{fails: map[string][]int64{}, window: 10 * 60, limit: limit}
 }
 
 func (s *Server) ready() bool { return s.Store != nil }
@@ -235,12 +238,19 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "请求格式错误")
 		return
 	}
+	ip, now := clientIP(r), time.Now().Unix()
+	if s.loginLimiter.blocked(ip, now) {
+		writeError(w, http.StatusTooManyRequests, "尝试次数过多，请十分钟后再试")
+		return
+	}
 	uid, name, err := s.Store.Authenticate(strings.TrimSpace(req.Username), req.Password)
 	if err != nil {
+		s.loginLimiter.fail(ip, now)
 		s.Store.Audit(req.Username, "login_failed", "", "密码错误", clientIP(r))
 		writeError(w, http.StatusUnauthorized, "账号或密码不正确")
 		return
 	}
+	s.loginLimiter.reset(ip)
 	s.Store.Audit(req.Username, "login", "", "App 登录", clientIP(r))
 	writeJSON(w, http.StatusOK, map[string]any{
 		"token": store.SignToken(s.Config.Secret, uid, 30*24*time.Hour),

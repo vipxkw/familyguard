@@ -188,16 +188,12 @@ object GuardEnforcer {
             releasePackage(pkg)
             return
         }
-        val mode = engine?.mode ?: GuardMode.ACCESSIBILITY
-        // 系统设置 / 安装器**不冻结**：把设置挂起会把整个设置界面变成「点不开」，
-        // 一旦进程被杀或漏了恢复，用户就再也进不了设置（这个问题刚修过一次）。
-        // 拦截页已经把操作挡住了，走密码放行即可。
-        val guardedSystem = PolicyEvaluator.isGuardedSystem(pkg)
-        if (mode != GuardMode.ACCESSIBILITY && !guardedSystem) {
-            suspendPackage(pkg)
-        }
-        // 已经为同一个应用、同一个原因弹过拦截页：只补系统级冻结，不要每 5 秒把拦截页
-        // 重新顶到前台（否则家长看到的就是「一直让我输密码」）。
+        // 这里**不冻结**被拦的应用：冻结会让它从桌面消失、或者点一下直接闪退，
+        // 孩子根本看不到锁定页，也就没机会输家长密码。
+        // 家长的预期是「点开 → 看到锁定页 → 输密码可以用」，所以拦截页才是主手段；
+        // 系统级冻结只在识别不到前台时由 reconcileSuspensions 兜底。
+        // 已经为同一个应用、同一个原因弹过拦截页：不要每 5 秒把拦截页重新顶到前台
+        // （否则家长看到的就是「一直让我输密码」）。
         val current = GuardRuntime.lockState.value
         if (!isNewForeground && current != null && current.pkg == pkg && current.reason == decision.reason) {
             return
@@ -234,12 +230,24 @@ object GuardEnforcer {
         val self = context.packageName
         val policy = ServiceLocator.repository.cachedPolicy()
         val store = ServiceLocator.policyStore
-
-        val target = (policy.rules.filter { it.locked }.map { it.pkg } + policy.blockedPackages)
-            .filter { it.isNotBlank() && it != self }
-            .toSet()
-        val known = runCatching { store.suspendedPackages() }.getOrDefault(emptySet())
         val current = engine ?: return
+
+        // 只要能看到前台应用，禁用 / 封禁就都由「拦截页」执行：
+        // 孩子点开应用先看到锁定页，输家长密码就能临时使用。
+        // 系统级冻结只在**完全看不到前台**（没给「使用情况」权限）时兜底——
+        // 那种情况下应用会从桌面消失、连输密码的机会都没有，是不得已的取舍。
+        val canSeeForeground = PermissionChecker.hasUsageAccess(context)
+        val now = System.currentTimeMillis()
+        val target = if (canSeeForeground) {
+            emptySet()
+        } else {
+            (policy.rules.filter { it.locked }.map { it.pkg } + policy.blockedPackages)
+                .filter { it.isNotBlank() && it != self }
+                .filter { ServiceLocator.repository.passUntil(it) <= now }
+                .toSet()
+        }
+        val known = runCatching { store.suspendedPackages() }.getOrDefault(emptySet()) +
+            runCatching { store.lockSuspendedPackages() }.getOrDefault(emptySet())
 
         when (current) {
             // DO 引擎能直接问系统「这个包现在是不是被我挂了」，不必依赖本地记录
@@ -250,12 +258,15 @@ object GuardEnforcer {
             is RootEngine -> for (pkg in target - known) current.blockApp(pkg)
             else -> return
         }
-        // 只恢复「我们自己暂停过、现在不在锁定列表里」的应用，避免误伤别的应用
+        // 不在目标里的：一律恢复。包括之前误冻结的、以及家长已经改成「不限」的应用
         for (pkg in known - target) {
+            if (pkg == self) continue
             current.unblockApp(pkg)
+            suspended.remove(pkg)
         }
         if (known != target) {
             runCatching { store.saveSuspended(target) }
+            runCatching { store.saveLockSuspended(emptySet()) }
         }
     }
 
@@ -445,12 +456,9 @@ object GuardEnforcer {
     fun onPackageAdded(pkg: String) {
         val context = appContext ?: return
         ChildScope.scope.launch {
-            val policy = ServiceLocator.repository.cachedPolicy()
+            // 只上报，不冻结：冻结会让新装的应用从桌面直接消失，家长会以为应用坏了。
+            // 要不要限制它，交给前台判定（策略里禁用 / 封禁才是拦的依据）。
             ServiceLocator.repository.sendEvent("install", pkg, UsageTracker.labelOf(context, pkg))
-            if (!GuardRuntime.canEnforce) return@launch
-            if (policy.isBlocked(pkg) || (engine?.mode == GuardMode.DEVICE_OWNER)) {
-                suspendPackage(pkg)
-            }
         }
     }
 

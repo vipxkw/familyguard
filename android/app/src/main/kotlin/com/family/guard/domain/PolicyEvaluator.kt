@@ -9,7 +9,14 @@ import java.time.LocalTime
 
 /**
  * 纯函数形式的管控判定，没有 Android 依赖，方便单元测试与离线执行。
- * 判定优先级：家长强制禁用 > 应用锁定 > 宵禁 > 全局限额 > 单应用限额。
+ *
+ * 优先级：时段白名单 > 密码放行 > 家长禁用 > 家长封禁 > 系统设置/安装器 > 宵禁 > 全局限额 > 单应用限额。
+ *
+ * 两点必须记住：
+ * 1. 时段白名单排在最前，学习时段不能用答题奖励绕开；
+ * 2. 「密码放行」必须排在「禁用 / 封禁」之前，否则家长在拦截页输入密码后
+ *    下一次判定又会立刻被拦回去 —— 页面上明明写着「可输密码打开」，实际却打不开。
+ *    孩子拿不到这两种情况的答题入口（canQuiz=false），所以这里放开密码不会成为漏洞。
  */
 object PolicyEvaluator {
 
@@ -66,25 +73,26 @@ object PolicyEvaluator {
         val label = rule?.label?.takeIf { it.isNotBlank() } ?: pkg
         val remaining = remainingDaily(policy, usage)
 
+        // 时段白名单优先级最高：学习时段不允许用奖励时间绕开
+        val schedule = activeSchedule(policy, now)
+        if (schedule != null && !schedule.allowedPackages.contains(pkg)) {
+            return Decision(true, BlockReason.SCHEDULE, label, remaining, canQuiz = false)
+        }
+        // 家长密码放行：必须早于「禁用 / 封禁」，否则密码输完又会被拦回去
+        if (passUntilMillis > nowMillis) {
+            return Decision(false, null, label, remaining)
+        }
         if (rule != null && rule.locked) {
             return Decision(true, BlockReason.APP_LOCKED, label, remaining)
         }
         if (policy.isBlocked(pkg)) {
             return Decision(true, BlockReason.LOCKED_BY_PARENT, label, remaining)
         }
-        // 时段白名单优先级高于「答题续时」：学习时段不允许用奖励时间绕开
-        val schedule = activeSchedule(policy, now)
-        if (schedule != null && !schedule.allowedPackages.contains(pkg)) {
-            return Decision(true, BlockReason.SCHEDULE, label, remaining, canQuiz = false)
-        }
-        if (passUntilMillis > nowMillis) {
-            return Decision(false, null, label, remaining)
-        }
         // guardSystem：除密码/答题放行外，系统设置与安装器始终拦截，防止关闭无障碍或偷装应用
         if (policy.guardSystem && isGuardedSystem(pkg)) {
             return Decision(
                 true,
-                BlockReason.LOCKED_BY_PARENT,
+                BlockReason.SYSTEM_PROTECTED,
                 if (pkg.contains("settings")) "系统设置" else "应用安装器",
                 remaining,
                 canQuiz = false,

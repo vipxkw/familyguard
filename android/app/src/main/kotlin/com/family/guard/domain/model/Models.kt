@@ -55,7 +55,7 @@ data class Policy(
 
 enum class GuardMode { DEVICE_OWNER, ROOT, ACCESSIBILITY }
 
-enum class BlockReason { APP_LOCKED, DAILY_LIMIT, BEDTIME, LOCKED_BY_PARENT, SCHEDULE }
+enum class BlockReason { APP_LOCKED, DAILY_LIMIT, BEDTIME, LOCKED_BY_PARENT, SCHEDULE, SYSTEM_PROTECTED }
 
 data class UsageSnapshot(
     val date: String,

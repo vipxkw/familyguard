@@ -188,7 +188,10 @@ fun LockScreen(
                     // 这里刻意不提供「关闭」：拦截页必须靠家长密码或答题解除，
                     // 否则孩子点一下就能绕过管控。
                     Text(
-                        text = stringResource(R.string.lock_pin_hint),
+                        text = stringResource(
+                            R.string.lock_pin_hint,
+                            LockViewModel.PIN_GRANT_MINUTES,
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -206,4 +209,5 @@ private fun reasonText(reason: BlockReason): String = when (reason) {
     BlockReason.BEDTIME -> stringResource(R.string.lock_reason_bedtime)
     BlockReason.LOCKED_BY_PARENT -> stringResource(R.string.lock_reason_parent)
     BlockReason.SCHEDULE -> stringResource(R.string.lock_reason_schedule)
+    BlockReason.SYSTEM_PROTECTED -> stringResource(R.string.lock_reason_system)
 }

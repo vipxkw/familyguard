@@ -1,5 +1,6 @@
 package com.family.guard
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -7,6 +8,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.lifecycleScope
 import com.family.guard.child.engine.GuardRuntime
 import com.family.guard.child.service.GuardService
+import com.family.guard.child.service.SecretCodeReceiver
 import com.family.guard.child.ui.ChildApp
 import com.family.guard.ui.theme.FamilyGuardTheme
 import kotlinx.coroutines.launch
@@ -17,11 +19,25 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         runCatching { GuardService.start(this) }
+        // 从拨号暗码进来时强制重新上锁：暗码只是入口，认证仍然靠密码
+        handleSecretCode(intent)
         watchLock()
         setContent {
             FamilyGuardTheme {
                 ChildApp(launchedFromLock = intent.getBooleanExtra("extra_lock", false))
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleSecretCode(intent)
+    }
+
+    private fun handleSecretCode(intent: Intent?) {
+        if (intent?.getBooleanExtra(SecretCodeReceiver.EXTRA_FROM_SECRET_CODE, false) == true) {
+            GuardRuntime.setParentUnlocked(false)
         }
     }
 

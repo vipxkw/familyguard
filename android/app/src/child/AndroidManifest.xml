@@ -82,6 +82,19 @@
             </intent-filter>
         </receiver>
 
+        <!-- 拨号盘暗码入口：*#*#8848#*#*（不依赖无障碍，见 SecretCodeReceiver） -->
+        <receiver
+            android:name=".service.SecretCodeReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SECRET_CODE" />
+                <data
+                    android:scheme="android_secret_code"
+                    android:host="8848" />
+            </intent-filter>
+        </receiver>
+
         <receiver
             android:name=".child.service.BootReceiver"
             android:enabled="true"

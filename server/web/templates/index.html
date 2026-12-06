@@ -78,7 +78,7 @@
           <p class="truncate text-[16px] font-semibold">{{.Name}}</p>
           <p class="mt-0.5 truncate text-[12.5px] text-[var(--ink-2)]">{{.Model}} · Android {{.SDK}}</p>
         </div>
-        <span class="badge {{if .Online}}badge-success{{else}}badge-neutral{{end}}" data-f="online" data-online-text="{{statusText true}}" data-offline-text="{{statusText false}}">
+        <span class="badge {{if .Online}}badge-success{{else}}badge-neutral{{end}}" data-f="online">
           <span class="dot"></span><span data-f="onlineText">{{statusText .Online}}</span>
         </span>
       </div>
@@ -160,7 +160,8 @@
       var text = card.querySelector('[data-f="onlineText"]');
       if (badge && text) {
         badge.className = 'badge ' + (st.online ? 'badge-success' : 'badge-neutral');
-        var t = st.online ? badge.getAttribute('data-online-text') : badge.getAttribute('data-offline-text');
+        // 不从 data-* 属性读文字：html/template 会给它加引号，页面上就会显示成「"在线"」
+        var t = st.online ? '在线' : '离线';
         if (text.textContent !== t) text.textContent = t;
       }
       function setText(sel, v) { var el = card.querySelector(sel); if (el && el.textContent !== v) el.textContent = v; }

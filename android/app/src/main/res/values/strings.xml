@@ -129,6 +129,8 @@
     <string name="child_quiz_title">答题继续</string>
     <string name="quiz_progress">第 %1$d / %2$d 题</string>
     <string name="quiz_submit">提交答案</string>
+    <string name="quiz_prev">上一题</string>
+    <string name="quiz_next">下一题</string>
     <string name="quiz_pass">答对一半以上，奖励 %1$d 分钟</string>
     <string name="quiz_fail">答错了 %1$d 题，休息一下再来吧</string>
     <string name="quiz_empty">家长还没有配置题库</string>

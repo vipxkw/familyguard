@@ -72,28 +72,28 @@
   {{else}}
   <div class="grid gap-3 sm:grid-cols-2">
     {{range .Devices}}
-    <a href="/devices/{{.ID}}" class="card card-pad block transition hover:border-[var(--brand)]">
+    <a href="/devices/{{.ID}}" class="card card-pad block transition hover:border-[var(--brand)]" data-device="{{.ID}}">
       <div class="flex items-start justify-between gap-3">
         <div class="min-w-0">
           <p class="truncate text-[16px] font-semibold">{{.Name}}</p>
           <p class="mt-0.5 truncate text-[12.5px] text-[var(--ink-2)]">{{.Model}} · Android {{.SDK}}</p>
         </div>
-        <span class="badge {{if .Online}}badge-success{{else}}badge-neutral{{end}}">
-          <span class="dot"></span>{{statusText .Online}}
+        <span class="badge {{if .Online}}badge-success{{else}}badge-neutral{{end}}" data-f="online" data-online-text="{{statusText true}}" data-offline-text="{{statusText false}}">
+          <span class="dot"></span><span data-f="onlineText">{{statusText .Online}}</span>
         </span>
       </div>
 
       <div class="mt-4">
         <div class="flex items-baseline justify-between text-[12.5px] text-[var(--ink-2)]">
-          <span>今日已用 <b class="text-[var(--ink)]">{{minutes .TodayMinutes}}</b></span>
-          <span>上限 {{minutes .Limit}}</span>
+          <span>今日已用 <b class="text-[var(--ink)]" data-f="minutes">{{minutes .TodayMinutes}}</b></span>
+          <span data-f="limit">上限 {{minutes .Limit}}</span>
         </div>
-        <div class="progress mt-2"><span style="width: {{pct .TodayMinutes .Limit}}%"></span></div>
+        <div class="progress mt-2"><span data-f="bar" style="width: {{pct .TodayMinutes .Limit}}%"></span></div>
       </div>
 
       <div class="mt-4 flex items-center justify-between border-t border-[var(--border)] pt-3 text-[12px] text-[var(--ink-3)]">
-        <span>电量 {{.Battery}}%</span>
-        <span>最近在线 {{datetime .LastSeen}}</span>
+        <span data-f="battery">电量 {{.Battery}}%</span>
+        <span data-f="lastSeen">最近在线 {{datetime .LastSeen}}</span>
       </div>
     </a>
     {{end}}
@@ -138,6 +138,49 @@
     modal.addEventListener('click', function (e) { if (e.target === modal) close(); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
   })();
+</script>
+
+<script>
+// 设备页无感刷新：每 10 秒拉一次状态，只改文字和样式，不整页重载
+(function () {
+  function fmtMinutes(m) {
+    if (m >= 60) return Math.floor(m / 60) + ' 小时 ' + (m % 60) + ' 分';
+    return m + ' 分钟';
+  }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function fmtTime(sec) {
+    var d = new Date(sec * 1000);
+    return pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+  function apply(list) {
+    (list || []).forEach(function (st) {
+      var card = document.querySelector('[data-device="' + st.id + '"]');
+      if (!card) return;
+      var badge = card.querySelector('[data-f="online"]');
+      var text = card.querySelector('[data-f="onlineText"]');
+      if (badge && text) {
+        badge.className = 'badge ' + (st.online ? 'badge-success' : 'badge-neutral');
+        var t = st.online ? badge.getAttribute('data-online-text') : badge.getAttribute('data-offline-text');
+        if (text.textContent !== t) text.textContent = t;
+      }
+      function setText(sel, v) { var el = card.querySelector(sel); if (el && el.textContent !== v) el.textContent = v; }
+      setText('[data-f="minutes"]', fmtMinutes(st.todayMinutes));
+      setText('[data-f="limit"]', '上限 ' + fmtMinutes(st.limit));
+      setText('[data-f="battery"]', '电量 ' + st.battery + '%');
+      setText('[data-f="lastSeen"]', '最近在线 ' + fmtTime(st.lastSeen));
+      var bar = card.querySelector('[data-f="bar"]');
+      if (bar) bar.style.width = Math.min(100, st.limit > 0 ? Math.round(st.todayMinutes * 100 / st.limit) : 0) + '%';
+    });
+  }
+  function tick() {
+    fetch('/console/status', { credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(apply)
+      .catch(function () {});
+  }
+  tick();
+  setInterval(tick, 10000);
+})();
 </script>
 
 {{template "foot" .}}

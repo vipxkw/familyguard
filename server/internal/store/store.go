@@ -572,8 +572,19 @@ func boolInt(v bool) int {
 }
 
 func (s *Store) AppVersions() ([]model.AppVersion, error) {
-	rows, err := s.db.Query(`SELECT id,channel,version_code,version_name,url,size,changelog,force,enabled,created_at
-		FROM app_versions ORDER BY channel ASC, version_code DESC`)
+	return s.AppVersionsPage(0, 0)
+}
+
+// AppVersionsPage 分页读取已发布版本；limit<=0 表示不分页。
+func (s *Store) AppVersionsPage(limit, offset int) ([]model.AppVersion, error) {
+	q := `SELECT id,channel,version_code,version_name,url,size,changelog,force,enabled,created_at
+		FROM app_versions ORDER BY channel ASC, version_code DESC`
+	args := []any{}
+	if limit > 0 {
+		q += ` LIMIT ? OFFSET ?`
+		args = append(args, limit, offset)
+	}
+	rows, err := s.db.Query(q, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -591,6 +602,12 @@ func (s *Store) AppVersions() ([]model.AppVersion, error) {
 		out = append(out, v)
 	}
 	return out, rows.Err()
+}
+
+func (s *Store) AppVersionsCount() (int, error) {
+	var n int
+	err := s.db.QueryRow(`SELECT COUNT(1) FROM app_versions`).Scan(&n)
+	return n, err
 }
 
 func (s *Store) LatestAppVersion(channel string) (model.AppVersion, error) {
@@ -869,9 +886,9 @@ type AuditEntry struct {
 	At     int64
 }
 
-func (s *Store) AuditLogs(limit int) ([]AuditEntry, error) {
+func (s *Store) AuditLogsPage(limit, offset int) ([]AuditEntry, error) {
 	rows, err := s.db.Query(`SELECT id,actor,action,target,detail,ip,at FROM audit_logs
-		ORDER BY id DESC LIMIT ?`, limit)
+		ORDER BY id DESC LIMIT ? OFFSET ?`, limit, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -885,6 +902,12 @@ func (s *Store) AuditLogs(limit int) ([]AuditEntry, error) {
 		out = append(out, e)
 	}
 	return out, rows.Err()
+}
+
+func (s *Store) AuditLogsCount() (int, error) {
+	var n int
+	err := s.db.QueryRow(`SELECT COUNT(1) FROM audit_logs`).Scan(&n)
+	return n, err
 }
 
 /* ---------------- 设备应用清单 ---------------- */

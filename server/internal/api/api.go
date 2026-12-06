@@ -153,6 +153,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /login", s.actionLogin)
 	mux.HandleFunc("GET /logout", s.pageLogout)
 	mux.HandleFunc("GET /console", s.withBrowserUser(s.pageConsole))
+	mux.HandleFunc("GET /console/status", s.withBrowserUser(s.handleConsoleStatus))
+	mux.HandleFunc("GET /home", s.pageHome)
 	mux.HandleFunc("GET /api/paircode/qr", s.withBrowserUser(s.handlePairQR))
 	mux.HandleFunc("GET /devices/{id}", s.withBrowserUser(s.pageDevice))
 	mux.HandleFunc("POST /devices/{id}/policy", s.withBrowserUser(s.actionSavePolicy))

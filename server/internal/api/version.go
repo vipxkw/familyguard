@@ -55,11 +55,21 @@ type versionsData struct {
 	User     string
 	Versions []versionRow
 	Error    string
+	Page     int
+	Pages    int
+	Total    int
+	Links    []pageLink
 }
+
+const versionPageSize = 10
 
 func (s *Server) pageAppVersions(w http.ResponseWriter, r *http.Request, uid int64) {
 	name, _ := s.Store.User(uid)
-	list, err := s.Store.AppVersions()
+	page := atoiDefault(r.URL.Query().Get("page"), 1)
+	total, _ := s.Store.AppVersionsCount()
+	pages := pageCount(total, versionPageSize)
+	page = clampPage(page, pages)
+	list, err := s.Store.AppVersionsPage(versionPageSize, (page-1)*versionPageSize)
 	if err != nil {
 		http.Error(w, "读取版本列表失败", 500)
 		return
@@ -74,6 +84,10 @@ func (s *Server) pageAppVersions(w http.ResponseWriter, r *http.Request, uid int
 		User:     name,
 		Versions: rows,
 		Error:    r.URL.Query().Get("error"),
+		Page:     page,
+		Pages:    pages,
+		Total:    total,
+		Links:    pageLinks(page, pages, func(n int) string { return fmt.Sprintf("/app-versions?page=%d", n) }),
 	}
 	if err := s.Templates.tpl.ExecuteTemplate(w, "app_versions.html", data); err != nil {
 		http.Error(w, err.Error(), 500)

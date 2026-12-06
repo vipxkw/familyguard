@@ -208,6 +208,10 @@ type pageData struct {
 	TotalUsage  string
 	PinSet      bool
 	Audit       []store.AuditEntry
+	AuditPage   int
+	AuditPages  int
+	AuditTotal  int
+	AuditLinks  []pageLink
 	Installed   bool
 	LoggedIn    bool
 	InstalledAt int64
@@ -234,14 +238,25 @@ type pageData struct {
 
 /* ---------------- 官网落地页 ---------------- */
 
+const auditPageSize = 50
+
+// pageHome：登录状态下也能打开的官网落地页。
+// 根路径 "/" 登录后会跳控制台，所以导航栏的「官网」指向 "/home"。
+func (s *Server) pageHome(w http.ResponseWriter, r *http.Request) {
+	s.pageLanding(w, r)
+}
+
 func (s *Server) pageLanding(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path != "/" {
+	if r.URL.Path != "/" && r.URL.Path != "/home" {
 		http.NotFound(w, r)
 		return
 	}
-	if _, loggedIn := s.currentUser(r); loggedIn {
-		http.Redirect(w, r, "/console", http.StatusSeeOther)
-		return
+	// 只有根路径在登录后跳控制台；/home 永远显示落地页
+	if r.URL.Path == "/" {
+		if _, loggedIn := s.currentUser(r); loggedIn {
+			http.Redirect(w, r, "/console", http.StatusSeeOther)
+			return
+		}
 	}
 	if !s.ready() {
 		// 首次安装自动跳到安装向导
@@ -347,8 +362,8 @@ func (s *Server) withBrowserUser(next func(http.ResponseWriter, *http.Request, i
 
 /* ---------------- 控制台 ---------------- */
 
-func (s *Server) pageConsole(w http.ResponseWriter, r *http.Request, uid int64) {
-	name, _ := s.Store.User(uid)
+// deviceViews 组装设备列表所需的运行时状态（在线、电量、今日用量）。
+func (s *Server) deviceViews(uid int64) []deviceView {
 	devices, _ := s.Store.ListDevices(uid)
 	today := time.Now().Format("2006-01-02")
 	var views []deviceView
@@ -361,6 +376,31 @@ func (s *Server) pageConsole(w http.ResponseWriter, r *http.Request, uid int64) 
 		}
 		views = append(views, deviceView{Device: d, TodayMinutes: total, Limit: p.DailyLimitMinutes})
 	}
+	return views
+}
+
+// handleConsoleStatus 给控制台设备页做无感刷新：页面每 10 秒拉一次，只更新在线状态、电量、最近在线和今日用量。
+func (s *Server) handleConsoleStatus(w http.ResponseWriter, r *http.Request, uid int64) {
+	type item struct {
+		ID           string `json:"id"`
+		Online       bool   `json:"online"`
+		Battery      int    `json:"battery"`
+		LastSeen     int64  `json:"lastSeen"`
+		TodayMinutes int    `json:"todayMinutes"`
+		Limit        int    `json:"limit"`
+	}
+	out := make([]item, 0)
+	for _, v := range s.deviceViews(uid) {
+		out = append(out, item{ID: v.ID, Online: v.Online, Battery: v.Battery, LastSeen: v.LastSeen,
+			TodayMinutes: v.TodayMinutes, Limit: v.Limit})
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(out)
+}
+
+func (s *Server) pageConsole(w http.ResponseWriter, r *http.Request, uid int64) {
+	name, _ := s.Store.User(uid)
+	views := s.deviceViews(uid)
 	code, _ := s.Store.PairCode(uid)
 	data := pageData{
 		Site:        fallbackSite(s.Config.SiteName),
@@ -381,13 +421,19 @@ func (s *Server) pageConsole(w http.ResponseWriter, r *http.Request, uid int64) 
 
 func (s *Server) pageAudit(w http.ResponseWriter, r *http.Request, uid int64) {
 	name, _ := s.Store.User(uid)
-	entries, _ := s.Store.AuditLogs(200)
+	page := atoiDefault(r.URL.Query().Get("page"), 1)
+	total, _ := s.Store.AuditLogsCount()
+	pages := pageCount(total, auditPageSize)
+	page = clampPage(page, pages)
+	entries, _ := s.Store.AuditLogsPage(auditPageSize, (page-1)*auditPageSize)
 	data := pageData{
-		Site:     fallbackSite(s.Config.SiteName),
-		Title:    "操作日志",
-		User:     name,
-		Audit:    entries,
-		LoggedIn: true,
+		Site:      fallbackSite(s.Config.SiteName),
+		Title:     "操作日志",
+		User:      name,
+		Audit:     entries,
+		AuditPage: page, AuditPages: pages, AuditTotal: total,
+		AuditLinks: pageLinks(page, pages, func(n int) string { return fmt.Sprintf("/audit?page=%d", n) }),
+		LoggedIn:   true,
 	}
 	if err := s.Templates.tpl.ExecuteTemplate(w, "audit.html", data); err != nil {
 		http.Error(w, err.Error(), 500)

@@ -238,7 +238,7 @@ type pageData struct {
 
 /* ---------------- 官网落地页 ---------------- */
 
-const auditPageSize = 50
+const auditPageSize = 10
 
 // pageHome：登录状态下也能打开的官网落地页。
 // 根路径 "/" 登录后会跳控制台，所以导航栏的「官网」指向 "/home"。

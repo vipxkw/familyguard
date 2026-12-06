@@ -220,6 +220,19 @@ fun DeviceDetailScreen(
 
                     item(key = "usage") {
                         SectionCard(title = stringResource(R.string.parent_usage_today)) {
+                            // 两套时间分开：总使用看屏幕时长，有效使用才是限额依据
+                            if (current.device.totalMinutes > 0 || current.usage.isNotEmpty()) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.parent_total_usage,
+                                        minutesText(current.device.totalMinutes),
+                                        minutesText(current.usage.sumOf { it.minutes }),
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                androidx.compose.foundation.layout.Spacer(Modifier.height(8.dp))
+                            }
                             if (current.usage.isEmpty()) {
                                 EmptyState(stringResource(R.string.parent_no_usage))
                             } else {

@@ -1,5 +1,6 @@
 package com.family.guard.child.service
 
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -107,6 +108,16 @@ class GuardService : Service() {
         CommandSocket.close()
         scope.cancel()
         super.onDestroy()
+    }
+
+    /**
+     * 从最近任务划掉时调用。MIUI 紧接着会杀掉整个进程（前台服务、START_STICKY 都不一定救得回来），
+     * 所以除了立刻再启动一次，还挂一个 1.5 秒后的闹钟：闹钟由系统持有，进程被杀也会把接收器叫起来。
+     */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        if (EnforcementState.released(this)) return
+        scheduleRestart(this)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -283,7 +294,12 @@ class GuardService : Service() {
             TAG,
             "gates canEnforce=${GuardRuntime.canEnforce} activated=${GuardRuntime.activated.value} " +
                 "onboarded=${GuardRuntime.onboarded.value} released=${GuardRuntime.released.value} " +
-                "a11y=$accessibilityReady usage=${PermissionChecker.hasUsageAccess(this)} " +
+                "a11y=$accessibilityReady a11yRaw=${runCatching {
+                    android.provider.Settings.Secure.getString(
+                        contentResolver,
+                        android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+                    )
+                }.getOrNull()} autoStart=${PermissionChecker.isAutoStartAllowed(this)} usage=${PermissionChecker.hasUsageAccess(this)} " +
                 "mode=${GuardRuntime.selectedMode.value}",
         )
         runCatching {
@@ -339,7 +355,9 @@ class GuardService : Service() {
         val items = UsageTracker.topApps(this, 20, policy).map { UsageItemDto(it.pkg, it.label, it.minutes) }
         ServiceLocator.repository.saveLocalUsage(items)
         val battery = batteryLevel()
-        ServiceLocator.repository.uploadUsage(items, battery)
+        // totalMinutes 是「当天总使用时间」，与计入额度的 items 分开，控制台两套都显示
+        val totalMinutes = UsageTracker.snapshot(this, policy).totalAllMinutes
+        ServiceLocator.repository.uploadUsage(items, battery, totalMinutes)
             .onSuccess { ServiceLocator.repository.markOnline(true) }
             .onFailure { ServiceLocator.repository.markOnline(false) }
     }
@@ -468,6 +486,33 @@ class GuardService : Service() {
         /** 解除管控时停掉常驻服务与 WebSocket，避免刚退出又被拉起来。 */
         fun stop(context: Context) {
             runCatching { context.stopService(Intent(context, GuardService::class.java)) }
+        }
+
+        const val ACTION_RESTART = "com.family.guard.child.RESTART"
+        private const val RESTART_REQUEST_CODE = 1003
+
+        /**
+         * 自复活：先立刻再启动一次服务，再挂一个短闹钟兜底。
+         * 闹钟走 BootReceiver（已声明接收器），进程被杀后闹钟仍会把应用拉起来。
+         * 注意：小米没开自启动时系统会直接拒绝拉起进程，这一步也会失败 —— 所以权限页必须引导开自启动。
+         */
+        fun scheduleRestart(context: Context) {
+            runCatching {
+                start(context)
+                val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+                val pending = PendingIntent.getBroadcast(
+                    context,
+                    RESTART_REQUEST_CODE,
+                    Intent(context, BootReceiver::class.java).setAction(ACTION_RESTART),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+                val at = android.os.SystemClock.elapsedRealtime() + 1_500L
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && am.canScheduleExactAlarms()) {
+                    am.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pending)
+                } else {
+                    am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pending)
+                }
+            }
         }
     }
 }

@@ -25,8 +25,8 @@ android {
         minSdk = 26
         targetSdk = 35
         // 支持 -PversionCode=2 -PversionName=1.1.0 覆盖，配合服务端升级功能
-        versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 1
-        versionName = (project.findProperty("versionName") as String?) ?: "1.0.0"
+        versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 2
+        versionName = (project.findProperty("versionName") as String?) ?: "1.0.1"
         vectorDrawables.useSupportLibrary = true
     }
 

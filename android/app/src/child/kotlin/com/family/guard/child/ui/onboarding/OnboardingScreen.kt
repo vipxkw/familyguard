@@ -372,6 +372,13 @@ private fun ModeStep(
             granted = state.battery,
             onClick = { PermissionChecker.openBatterySettings(context) },
         )
+        if (PermissionChecker.isXiaomi()) {
+            PermissionLine(
+                title = stringResource(R.string.perm_autostart_title),
+                granted = state.autoStart,
+                onClick = { PermissionChecker.openAutoStart(context) },
+            )
+        }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             IosSecondaryButton(onClick = onRefresh) {
@@ -504,7 +511,9 @@ private fun PairStep(
     onScan: (String) -> Unit,
 ) {
     val context = LocalContext.current
-    // 扫码用的是 zxing 的独立 Activity，相机权限由它自己申请，退出后回调内容
+    // 扫码用的是 zxing 的独立 Activity，相机权限由它自己申请，退出后回调内容。
+    // 不要 setOrientationLocked(false)：扫码页在库里声明为 sensorLandscape，
+    // 解锁方向后会跟着传感器横过来；默认锁定在当前（竖屏）方向才对
     val scanLauncher = rememberLauncherForActivityResult(contract = ScanContract()) { result ->
         result.contents?.takeIf { it.isNotBlank() }?.let(onScan)
     }
@@ -535,7 +544,6 @@ private fun PairStep(
                         setDesiredBarcodeFormats(ScanOptions.QR_CODE)
                         setPrompt(context.getString(R.string.child_scan_prompt))
                         setBeepEnabled(false)
-                        setOrientationLocked(false)
                         setBarcodeImageEnabled(false)
                     },
                 )

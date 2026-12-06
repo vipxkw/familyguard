@@ -55,12 +55,15 @@ import com.family.guard.ui.components.IosTextField
 fun LockScreen(
     state: LockState,
     onDismiss: () -> Unit,
+    autoQuiz: Boolean = false,
     viewModel: LockViewModel = viewModel(factory = LockViewModel.factory()),
 ) {
     val uiState by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     LaunchedEffect(state) { viewModel.bind(state) }
+    // 从拦截页的「答题」按钮进来：直接出题，别让孩子再点一次
+    LaunchedEffect(autoQuiz) { if (autoQuiz) viewModel.openQuiz() }
 
     val content = uiState as? LockUiState.Content
     if (content?.showQuiz == true) {

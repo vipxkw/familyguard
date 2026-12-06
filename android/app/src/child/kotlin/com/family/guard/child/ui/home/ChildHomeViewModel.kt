@@ -31,6 +31,7 @@ sealed interface ChildHomeUiState {
         val usedMinutes: Int,
         val limitMinutes: Int,
         val remainingMinutes: Int,
+        val totalMinutes: Int = 0,
         val apps: List<AppUsageItem>,
         val lastSyncAt: Long,
         /**
@@ -51,6 +52,7 @@ private data class HomeSnapshot(
     val deviceName: String,
     val paired: Boolean,
     val usedMinutes: Int,
+    val totalMinutes: Int,
     val limitMinutes: Int,
     val apps: List<AppUsageItem>,
     val lastSyncAt: Long,
@@ -95,6 +97,9 @@ class ChildHomeViewModel(application: Application) : AndroidViewModel(applicatio
                     paired = paired,
                     usedMinutes = used,
                     limitMinutes = policy.dailyLimitMinutes,
+                    totalMinutes = runCatching {
+                        com.family.guard.child.engine.UsageTracker.snapshot(getApplication(), policy).totalAllMinutes
+                    }.getOrDefault(used),
                     apps = apps,
                     lastSyncAt = lastSync,
                     inBedtime = com.family.guard.domain.PolicyEvaluator.isBedtime(
@@ -118,6 +123,7 @@ class ChildHomeViewModel(application: Application) : AndroidViewModel(applicatio
                         usedMinutes = snapshot.usedMinutes,
                         limitMinutes = snapshot.limitMinutes,
                         remainingMinutes = (snapshot.limitMinutes - snapshot.usedMinutes).coerceAtLeast(0),
+                        totalMinutes = snapshot.totalMinutes,
                         apps = snapshot.apps,
                         lastSyncAt = snapshot.lastSyncAt,
                         inBedtime = snapshot.inBedtime,

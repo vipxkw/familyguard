@@ -198,6 +198,20 @@ class PolicyStore(context: Context) {
         }
     }
 
+    /** 拦截页密码输错状态：(连续输错次数, 已冻结轮次, 冻结截止时间)。 */
+    suspend fun pinLock(): Triple<Int, Int, Long> {
+        val prefs = appContext.dataStore.data.first()
+        return Triple(prefs[KEY_PIN_FAILS] ?: 0, prefs[KEY_PIN_LOCKOUTS] ?: 0, prefs[KEY_PIN_LOCK_UNTIL] ?: 0L)
+    }
+
+    suspend fun savePinLock(fails: Int, lockouts: Int, until: Long) {
+        appContext.dataStore.edit {
+            it[KEY_PIN_FAILS] = fails
+            it[KEY_PIN_LOCKOUTS] = lockouts
+            it[KEY_PIN_LOCK_UNTIL] = until
+        }
+    }
+
     suspend fun setOnline(online: Boolean) {
         appContext.dataStore.edit { it[KEY_ONLINE] = online }
     }
@@ -237,5 +251,8 @@ class PolicyStore(context: Context) {
 
         /** 临时冻结（前台拦截）的包名，启动时先全部解冻再重新判定。 */
         private val KEY_LOCK_SUSPENDED = stringSetPreferencesKey("lock_suspended_pkgs")
+        private val KEY_PIN_FAILS = intPreferencesKey("pin_fails")
+        private val KEY_PIN_LOCKOUTS = intPreferencesKey("pin_lockouts")
+        private val KEY_PIN_LOCK_UNTIL = longPreferencesKey("pin_lock_until")
     }
 }

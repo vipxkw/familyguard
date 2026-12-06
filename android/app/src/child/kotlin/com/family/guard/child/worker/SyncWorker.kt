@@ -27,6 +27,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             WorkManager.getInstance(applicationContext).cancelUniqueWork(WORK_NAME)
             return Result.success()
         }
+        // 周期任务能把被杀掉的进程重新叫起来：顺手把常驻服务也拉起，拦截随之恢复
+        runCatching { com.family.guard.child.service.GuardService.start(applicationContext) }
         val repository = ServiceLocator.repository
         val items = UsageTracker.topApps(applicationContext, 20)
             .map { UsageItemDto(it.pkg, it.label, it.minutes) }

@@ -7,6 +7,8 @@ import com.family.guard.MainActivity
 import com.family.guard.child.engine.EnforcementState
 import com.family.guard.child.engine.GuardEnforcer
 import com.family.guard.child.engine.GuardRuntime
+import com.family.guard.child.engine.PermissionChecker
+import com.family.guard.child.engine.PinLockout
 import com.family.guard.child.engine.UsageTracker
 import com.family.guard.child.overlay.LockOverlay
 import com.family.guard.di.ServiceLocator
@@ -126,11 +128,15 @@ class GuardAccessibilityService : AccessibilityService() {
         lastSecretAt = now
 
         scope.launch {
+            val store = ServiceLocator.policyStore
+            if (PinLockout.isLocked()) return@launch
             val policy = runCatching { ServiceLocator.repository.cachedPolicy() }.getOrNull() ?: return@launch
             if (!runCatching { policy.pinMatches(pin) }.getOrDefault(false)) {
                 // 输错不提示：不给试探者任何反馈，也免得孩子在拨号盘上乱试时看到线索
+                runCatching { PinLockout.onWrong(store) }
                 return@launch
             }
+            runCatching { PinLockout.reset(store) }
             GuardRuntime.setParentUnlocked(true)
             runCatching {
                 val intent = Intent(this@GuardAccessibilityService, MainActivity::class.java).apply {
@@ -203,6 +209,10 @@ class GuardAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         GuardRuntime.accessibilityService = null
         scope.cancel()
+        // 被系统收回（如划掉后台）时安排自复活；家长已解除管控或自己关掉无障碍时不做
+        if (!GuardRuntime.released.value && PermissionChecker.isAccessibilityEnabled(this)) {
+            GuardService.scheduleRestart(this)
+        }
         super.onDestroy()
     }
 }

@@ -31,6 +31,7 @@ sealed interface OnboardingUiState {
         val accessibility: Boolean = false,
         val admin: Boolean = false,
         val battery: Boolean = false,
+        val autoStart: Boolean = false,
         val modeLabel: String = "",
         val name: String = "",
         val age: String = "",
@@ -98,6 +99,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
             accessibility = PermissionChecker.isAccessibilityEnabled(context),
             admin = PermissionChecker.isAdminActive(context),
             battery = PermissionChecker.isBatteryUnrestricted(context),
+            autoStart = PermissionChecker.isAutoStartAllowed(context),
             modeLabel = com.family.guard.child.engine.GuardEnforcer.modeLabel(
                 com.family.guard.child.engine.GuardRuntime.mode.value,
             ),
@@ -137,6 +139,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
             accessibility = PermissionChecker.isAccessibilityEnabled(context),
             admin = PermissionChecker.isAdminActive(context),
             battery = PermissionChecker.isBatteryUnrestricted(context),
+            autoStart = PermissionChecker.isAutoStartAllowed(context),
             deviceOwner = PermissionChecker.isDeviceOwner(context),
             root = rootAvailable,
             suPresent = suPresent,

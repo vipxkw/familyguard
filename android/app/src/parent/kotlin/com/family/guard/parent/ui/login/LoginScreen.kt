@@ -110,7 +110,8 @@ fun LoginScreen(
                                 setDesiredBarcodeFormats(ScanOptions.QR_CODE)
                                 setPrompt("对准控制台上的配对二维码")
                                 setBeepEnabled(false)
-                                setOrientationLocked(false)
+                                // 不要 setOrientationLocked(false)：扫码页在库里声明为 sensorLandscape，
+                                // 解锁方向后会跟着传感器横过来；默认锁定在当前（竖屏）方向才对
                             },
                         )
                     },

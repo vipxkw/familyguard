@@ -164,14 +164,14 @@ class GuardRepository(
         res.commands
     }
 
-    suspend fun uploadUsage(items: List<UsageItemDto>, battery: Int): Result<Unit> = runCatching {
+    suspend fun uploadUsage(items: List<UsageItemDto>, battery: Int, totalMinutes: Int = 0): Result<Unit> = runCatching {
         val base = normalizeBase(store.serverUrl())
         val token = store.deviceToken() ?: error("device not paired")
         val date = LocalDate.now().toString()
         api.reportUsage(
             "$base/api/child/usage",
             "Bearer $token",
-            UsageReportDto(date, battery, items),
+            UsageReportDto(date, battery, items, totalMinutes),
         )
         store.markSynced()
         Unit

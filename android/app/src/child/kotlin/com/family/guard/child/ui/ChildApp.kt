@@ -28,7 +28,7 @@ import com.family.guard.ui.components.LoadingState
 import kotlinx.coroutines.launch
 
 @Composable
-fun ChildApp(launchedFromLock: Boolean = false) {
+fun ChildApp(launchedFromLock: Boolean = false, openQuiz: Boolean = false) {
     val lockState by GuardRuntime.lockState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
@@ -42,6 +42,7 @@ fun ChildApp(launchedFromLock: Boolean = false) {
         LockScreen(
             state = locked,
             onDismiss = { GuardRuntime.clearLock() },
+            autoQuiz = openQuiz,
         )
         return
     }

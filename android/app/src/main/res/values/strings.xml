@@ -36,8 +36,9 @@
     <string name="child_status_paired">已绑定家长</string>
     <string name="child_status_unpaired">未绑定</string>
     <string name="child_last_sync">上次同步 %1$s</string>
-    <string name="child_today_usage">今日已用</string>
+    <string name="child_today_usage">有效使用</string>
     <string name="child_remaining">剩余可用</string>
+    <string name="child_total_usage">总使用 %1$s（含桌面，自零点起）· 计入额度的有效使用 %2$s</string>
     <string name="child_used_of_limit">%1$d / %2$d 分钟</string>
     <string name="child_no_limit">不限</string>
     <string name="child_bedtime_now">休息中</string>
@@ -89,6 +90,8 @@
     <string name="perm_admin_desc">防止孩子直接卸载应用</string>
     <string name="perm_battery_title">后台运行不受限</string>
     <string name="perm_battery_desc">避免系统清理导致管控失效</string>
+    <string name="perm_autostart_title">允许自启动</string>
+    <string name="perm_autostart_desc">小米/红米必须开启，否则应用被划掉后无法自动恢复管控</string>
     <string name="perm_notification_title">通知权限</string>
     <string name="perm_notification_desc">守护服务需要常驻通知</string>
     <string name="perm_granted">已授权</string>
@@ -114,6 +117,7 @@
     <string name="lock_pin_hint">输入管控密码可临时解锁 %1$d 分钟，或点「回桌面」离开</string>
     <string name="lock_pin_label">输入管控密码继续使用</string>
     <string name="lock_pin_error">密码不正确</string>
+    <string name="lock_pin_locked">输错次数过多，请 %1$s 后再试</string>
     <string name="lock_key_clear">清空</string>
     <string name="gate_title">需要管控密码</string>
     <string name="gate_desc">受控端的设置与状态只能由家长查看和修改</string>
@@ -208,6 +212,7 @@
     <string name="parent_quiz_reward_label">答题奖励</string>
     <string name="parent_app_rules">应用规则</string>
     <string name="parent_usage_today">今日用量</string>
+    <string name="parent_total_usage">总使用 %1$s（含桌面，自零点起）· 计入每日额度的有效使用 %2$s</string>
     <string name="parent_no_usage">暂无用量数据</string>
     <string name="parent_rule_count">%1$d 条规则</string>
     <string name="parent_command_sent">指令已下发</string>

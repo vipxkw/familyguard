@@ -22,12 +22,14 @@ import com.family.guard.R
 import com.family.guard.child.engine.GuardEnforcer
 import com.family.guard.child.engine.GuardRuntime
 import com.family.guard.child.engine.LockState
+import com.family.guard.child.engine.PinLockout
 import com.family.guard.di.ServiceLocator
 import com.family.guard.domain.model.BlockReason
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -144,6 +146,13 @@ object LockOverlay {
         }
     }
 
+    /**
+     * 拦截面布局（自上而下，总高约 520dp，5 寸小屏也能一屏放下）：
+     * 标题 → 原因 → 应用名 → 密码框 → 数字键盘 → 错误提示 → [确定 | 回到桌面] → 答题（可选）→ 提示
+     *
+     * 之前每一项都独占一行（锁图标、输入框标题、剩余时间、三个整宽按钮…），
+     * 加起来 760dp，小屏手机一屏装不下，得滚动才能看到「回到桌面」和「答题」。
+     */
     internal fun build(context: Context, state: LockState): View {
         val dark = (context.resources.configuration.uiMode and
             Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
@@ -153,7 +162,6 @@ object LockOverlay {
         val brand = if (dark) Color.parseColor("#2DD4BF") else Color.parseColor("#0D9488")
         val brandText = if (dark) Color.parseColor("#06201C") else Color.WHITE
         val fill = if (dark) Color.parseColor("#151F23") else Color.parseColor("#EEF2F1")
-        val border = if (dark) Color.parseColor("#223034") else Color.parseColor("#E2E8E8")
 
         val holder = FrameLayout(context).apply {
             setBackgroundColor(bg)
@@ -166,25 +174,14 @@ object LockOverlay {
         val column = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(context, 22), dp(context, 20), dp(context, 22), dp(context, 20))
+            setPadding(dp(context, 20), dp(context, 12), dp(context, 20), dp(context, 12))
         }
-
-        // 锁图标
-        val icon = TextView(context).apply {
-            text = "\uD83D\uDD12"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
-            gravity = Gravity.CENTER
-            setBackground(roundRect(dp(context, 30).toFloat(), dp(context, 60), tint(brand, 0.12f), 0f, 0))
-            layoutParams = LinearLayout.LayoutParams(dp(context, 60), dp(context, 60))
-        }
-        column.addView(icon)
 
         val title = TextView(context).apply {
             text = context.getString(R.string.child_lock_title)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
             setTextColor(fg)
             gravity = Gravity.CENTER
-            setPadding(0, dp(context, 10), 0, 0)
         }
         column.addView(title)
 
@@ -202,32 +199,12 @@ object LockOverlay {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             setTextColor(subtle)
             gravity = Gravity.CENTER
-            setPadding(0, dp(context, 2), 0, 0)
         }
         column.addView(appText)
 
-        val remaining = TextView(context).apply {
-            text = remainingLine(context, state)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            setTextColor(brand)
-            gravity = Gravity.CENTER
-            setPadding(0, dp(context, 6), 0, 0)
-        }
-        column.addView(remaining)
-
-        val pinLabel = TextView(context).apply {
-            text = context.getString(R.string.lock_pin_label)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            setTextColor(subtle)
-            gravity = Gravity.CENTER
-            setPadding(0, dp(context, 12), 0, dp(context, 6))
-        }
-        column.addView(pinLabel)
-
         // 输入状态必须跟着**这一个**界面走，不能放在 object 字段里：
         // 拦截页 Activity 启动慢时，350ms 后悬浮层会先顶上，随后 Activity 才建好；
-        // 之前后建的那个会把共用的 pinValue 覆盖掉，家长在最上面的悬浮层输密码，
-        // 点「确定」读到的却是被盖住那层的空密码 —— 表现就是「点了没反应」。
+        // 后建的那个若覆盖共用状态，家长在最上面那层输密码，点「确定」读到的却是另一层的空密码。
         val pin = StringBuilder()
         val maxDigits = 6
         // 错误提示先建好（位置在键盘下面，见下方 addView），供 refreshPin 就地清空
@@ -236,7 +213,6 @@ object LockOverlay {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             setTextColor(Color.parseColor(if (dark) "#F87171" else "#DC2626"))
             gravity = Gravity.CENTER
-            setPadding(0, dp(context, 4), 0, 0)
         }
 
         val display = TextView(context).apply {
@@ -245,12 +221,12 @@ object LockOverlay {
             setTextColor(fg)
             letterSpacing = 0.3f
             gravity = Gravity.CENTER
-            setBackground(roundRect(dp(context, 12).toFloat(), 0, fill, dp(context, 1).toFloat(), border))
-            setPadding(dp(context, 12), dp(context, 12), dp(context, 12), dp(context, 12))
+            setBackground(roundRect(dp(context, 12).toFloat(), 0, fill, dp(context, 1).toFloat(), Color.TRANSPARENT))
+            setPadding(dp(context, 12), 0, dp(context, 12), 0)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(context, 46),
-            ).apply { topMargin = dp(context, 2) }
+                dp(context, 44),
+            ).apply { topMargin = dp(context, 10) }
         }
         column.addView(display)
 
@@ -269,12 +245,15 @@ object LockOverlay {
             refreshPin()
         }
 
+        // 冻结期间要整体禁用的输入控件（数字键、清空、退格、确定）
+        val inputs = mutableListOf<Button>()
+
         val keypad = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(context, 8) }
+            ).apply { topMargin = dp(context, 10) }
         }
         fun keyRow(keys: List<Pair<String, () -> Unit>>) {
             val row = LinearLayout(context).apply {
@@ -295,6 +274,7 @@ object LockOverlay {
                         setMargins(dp(context, 3), dp(context, 3), dp(context, 3), dp(context, 3))
                     }
                     setOnClickListener { action() }
+                    inputs += this
                 }
                 row.addView(b)
             }
@@ -309,33 +289,43 @@ object LockOverlay {
             "←" to { backspace() },
         ))
         column.addView(keypad)
-
+        // 错误提示固定占一行高度：输错时出现文字不会把下面的按钮顶下去
+        error.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            dp(context, 22),
+        )
         column.addView(error)
 
+        // 「确定」和「回到桌面」并排：孩子唯一的出口必须在第一屏，不能被挤到屏幕外
+        val actions = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(context, 46),
+            ).apply { topMargin = dp(context, 8) }
+        }
         val confirm = Button(context).apply {
             text = context.getString(R.string.action_confirm)
             isAllCaps = false
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
             setTextColor(brandText)
             setBackground(roundRect(dp(context, 14).toFloat(), 0, brand, 0f, 0))
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(context, 46),
-            ).apply { topMargin = dp(context, 12) }
-            setOnClickListener { submitPin(context, state, pin, error) }
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 2f).apply {
+                marginEnd = dp(context, 4)
+            }
+            setOnClickListener { submitPin(context, state, pin, error, ::refreshPin) }
+            inputs += this
         }
-        column.addView(confirm)
-
+        actions.addView(confirm)
         val home = Button(context).apply {
             text = context.getString(R.string.lock_action_home)
             isAllCaps = false
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             setTextColor(brand)
             setBackground(roundRect(dp(context, 14).toFloat(), 0, fill, 0f, 0))
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(context, 44),
-            ).apply { topMargin = dp(context, 8) }
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.15f).apply {
+                marginStart = dp(context, 4)
+            }
             setOnClickListener {
                 // 关键顺序：先回桌面，悬浮层继续盖着。
                 // 桌面要 200~500ms 才真正显示，这里若立刻撤层，就会露出被拦的应用闪一下。
@@ -349,19 +339,20 @@ object LockOverlay {
                 }
             }
         }
-        column.addView(home)
+        actions.addView(home)
+        column.addView(actions)
 
         // 答题入口只出现在「今天的时间用完」：禁用/宵禁/系统保护都是家长的硬性决定
         if (state.canQuiz) {
             val quiz = Button(context).apply {
                 text = context.getString(R.string.lock_action_quiz, state.passMinutes)
                 isAllCaps = false
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-                setTextColor(brandText)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                setTextColor(Color.parseColor("#1F1300"))
                 setBackground(roundRect(dp(context, 14).toFloat(), 0, Color.parseColor(if (dark) "#FBBF24" else "#F59E0B"), 0f, 0))
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
-                    dp(context, 44),
+                    dp(context, 42),
                 ).apply { topMargin = dp(context, 8) }
                 setOnClickListener { openQuiz(context) }
             }
@@ -373,7 +364,7 @@ object LockOverlay {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             setTextColor(subtle)
             gravity = Gravity.CENTER
-            setPadding(0, dp(context, 10), 0, 0)
+            setPadding(0, dp(context, 8), 0, 0)
         }
         column.addView(hint)
 
@@ -386,31 +377,66 @@ object LockOverlay {
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
         )
 
+        // 输错冻结（见 PinLockout）：每秒刷一次倒计时，冻结期间键盘和确定都禁掉。
+        // 协程跟着这个界面走：界面被撤掉就取消，不留后台循环。
+        val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        var wasLocked = false
+        fun applyLockout() {
+            val left = PinLockout.lockedUntil.value - System.currentTimeMillis()
+            if (left > 0) {
+                wasLocked = true
+                inputs.forEach { it.isEnabled = false }
+                error.text = context.getString(R.string.lock_pin_locked, leftText(left))
+            } else {
+                inputs.forEach { it.isEnabled = true }
+                if (wasLocked) error.text = ""
+                wasLocked = false
+            }
+        }
+        uiScope.launch {
+            while (uiScope.isActive) {
+                applyLockout()
+                kotlinx.coroutines.delay(1_000)
+            }
+        }
+        holder.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = Unit
+            override fun onViewDetachedFromWindow(v: View) {
+                uiScope.cancel()
+            }
+        })
+
         // 状态栏高度补白，避免标题被状态栏压住。
         // 这里不用 WindowInsets：悬浮窗拿到的 inset 在部分 ROM 上是 0。
         val statusBar = statusBarHeight(context)
-        column.setPadding(dp(context, 28), dp(context, 32) + statusBar, dp(context, 28), dp(context, 40))
+        column.setPadding(dp(context, 20), dp(context, 12) + statusBar, dp(context, 20), dp(context, 12))
         return holder
     }
 
-    /** 状态变化（剩余时间、原因）时只更新文字，不重建窗口，避免闪烁。 */
+    /** 状态变化（原因、应用名）时只更新文字，不重建窗口，避免闪烁。 */
     private fun applyContent(view: View, context: Context, state: LockState) {
         val column = ((view as? FrameLayout)?.getChildAt(0) as? ScrollView)?.getChildAt(0) as? LinearLayout
             ?: return
-        // 索引：0 图标 1 标题 2 原因 3 应用名 4 剩余时间
+        // 索引：0 标题 1 原因 2 应用名
         // 只在文字真的变了才 setText：守护循环 400ms 一跳，每跳都重设一次会不停重绘
         fun update(index: Int, value: String) {
             val tv = column.getChildAt(index) as? TextView ?: return
             if (tv.text?.toString() != value) tv.text = value
         }
-        update(2, reasonText(context, state.reason))
-        update(3, context.getString(R.string.child_lock_app, state.label))
-        update(4, remainingLine(context, state))
+        update(1, reasonText(context, state.reason))
+        update(2, context.getString(R.string.child_lock_app, state.label))
     }
 
-    private fun submitPin(context: Context, state: LockState, pinInput: StringBuilder, error: TextView?) {
+    private fun submitPin(
+        context: Context,
+        state: LockState,
+        pinInput: StringBuilder,
+        error: TextView?,
+        refreshPin: () -> Unit,
+    ) {
         val pin = pinInput.toString()
         if (pin.isBlank()) return
+        if (PinLockout.isLocked()) return
         if (scope == null) {
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         }
@@ -418,11 +444,19 @@ object LockOverlay {
             val policy = withContext(Dispatchers.IO) {
                 runCatching { ServiceLocator.repository.cachedPolicy() }.getOrNull()
             }
+            // 输错立刻清空输入框，别让家长按着退格一个个删
+            pinInput.clear()
+            refreshPin()
             if (policy == null || !policy.pinMatches(pin)) {
                 error?.text = context.getString(R.string.lock_pin_error)
-                pinInput.clear()
+                val until = runCatching { PinLockout.onWrong(ServiceLocator.policyStore) }.getOrDefault(0L)
+                val left = until - System.currentTimeMillis()
+                if (until > 0 && left > 0) {
+                    error?.text = context.getString(R.string.lock_pin_locked, leftText(left))
+                }
                 return@launch
             }
+            runCatching { PinLockout.reset(ServiceLocator.policyStore) }
             val key = if (state.globalPass || state.pkg == GuardEnforcer.GLOBAL_PASS) {
                 GuardEnforcer.GLOBAL_PASS
             } else {
@@ -437,13 +471,16 @@ object LockOverlay {
         }
     }
 
+    private fun leftText(left: Long): String =
+        if (left >= 60_000L) "${(left + 59_999) / 60_000} 分钟" else "${(left + 999) / 1_000} 秒"
+
     private fun openQuiz(context: Context) {
         hide()
         runCatching {
             val intent = Intent(context, MainActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 putExtra(GuardEnforcer.EXTRA_LOCK, true)
-                putExtra("extra_quiz", true)
+                putExtra(com.family.guard.MainActivity.EXTRA_QUIZ, true)
             }
             context.startActivity(intent)
         }
@@ -457,17 +494,6 @@ object LockOverlay {
         BlockReason.LOCKED_BY_PARENT -> context.getString(R.string.lock_reason_parent)
         BlockReason.SCHEDULE -> context.getString(R.string.lock_reason_schedule)
         BlockReason.SYSTEM_PROTECTED -> context.getString(R.string.lock_reason_system)
-    }
-
-    private fun remainingLine(context: Context, state: LockState): String {
-        if (state.reason == BlockReason.APP_LOCKED ||
-            state.reason == BlockReason.LOCKED_BY_PARENT ||
-            state.reason == BlockReason.SYSTEM_PROTECTED ||
-            state.reason == BlockReason.BEDTIME
-        ) {
-            return ""
-        }
-        return context.getString(R.string.lock_remaining, minutes(state.remainingMinutes))
     }
 
     private fun minutes(value: Int): String = if (value <= 0) "0 分钟" else "$value 分钟"

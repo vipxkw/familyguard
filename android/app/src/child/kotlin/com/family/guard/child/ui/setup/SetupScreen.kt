@@ -390,6 +390,16 @@ fun SetupScreen(
                             onOpen = { PermissionChecker.openBatterySettings(context) },
                         )
                     }
+                    if (PermissionChecker.isXiaomi()) {
+                        item(key = "perm_autostart") {
+                            PermissionRow(
+                                title = stringResource(R.string.perm_autostart_title),
+                                desc = stringResource(R.string.perm_autostart_desc),
+                                granted = current.permissions.autoStart,
+                                onOpen = { PermissionChecker.openAutoStart(context) },
+                            )
+                        }
+                    }
                     item(key = "perm_notification") {
                         PermissionRow(
                             title = stringResource(R.string.perm_notification_title),

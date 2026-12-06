@@ -5,6 +5,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.lifecycleScope
 import com.family.guard.child.engine.GuardRuntime
 import com.family.guard.child.service.GuardService
@@ -15,16 +16,20 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
+    /** 拦截页点「答题」进来时要直接打开题目，而不是再显示一遍拦截页。 */
+    private val openQuizOnLaunch = mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         runCatching { GuardService.start(this) }
         // 从拨号暗码进来时强制重新上锁：暗码只是入口，认证仍然靠密码
         handleSecretCode(intent)
+        openQuizOnLaunch.value = intent.getBooleanExtra(EXTRA_QUIZ, false)
         watchLock()
         setContent {
             FamilyGuardTheme {
-                ChildApp(launchedFromLock = intent.getBooleanExtra("extra_lock", false))
+                ChildApp(launchedFromLock = intent.getBooleanExtra("extra_lock", false), openQuiz = openQuizOnLaunch.value)
             }
         }
     }
@@ -33,6 +38,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleSecretCode(intent)
+        openQuizOnLaunch.value = intent.getBooleanExtra(EXTRA_QUIZ, false)
     }
 
     private fun handleSecretCode(intent: Intent?) {
@@ -79,5 +85,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    companion object {
+        const val EXTRA_QUIZ = "extra_quiz"
     }
 }

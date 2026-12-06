@@ -48,6 +48,8 @@ data class DeviceDto(
     val age: Int = 0,
     val grade: Int = 0,
     val onboarded: Boolean = false,
+    /** 当天总使用时间（分钟，自零点起、含桌面）；旧版服务端不返回，为 0。 */
+    val totalMinutes: Int = 0,
 )
 
 @Serializable
@@ -96,6 +98,8 @@ data class UsageReportDto(
     val date: String,
     val battery: Int,
     val items: List<UsageItemDto> = emptyList(),
+    /** 当天总使用时间（分钟）；旧版服务端会忽略。 */
+    val totalMinutes: Int = 0,
 )
 
 @Serializable

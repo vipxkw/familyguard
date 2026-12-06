@@ -85,8 +85,11 @@ enum class BlockReason {
 
 data class UsageSnapshot(
     val date: String,
+    /** 有效使用时间：计入每日额度的部分（宵禁结束后起算，不含本应用自身界面）。 */
     val totalMinutes: Int,
     val perApp: Map<String, Int>,
+    /** 总使用时间：当天零点起所有应用在前台的时间（含桌面与宵禁时段，不含本应用自身界面）。 */
+    val totalAllMinutes: Int = 0,
 )
 
 data class Decision(

@@ -139,6 +139,8 @@ object GuardEnforcer {
         // 没被冻结才有「毫秒级拦截」：挂上防冻结锚点（见 OverlayAnchor 的说明）。
         // 没有悬浮窗权限时挂不上，由守护循环在家长授权后自动补挂。
         runCatching { com.family.guard.child.overlay.OverlayAnchor.ensure(app) }
+        // 密码输错冻结可能还在计时，进程重启后要接着算
+        ChildScope.scope.launch { runCatching { PinLockout.restore(ServiceLocator.policyStore) } }
         if (engine != null) return
         val created = EngineFactory.create(app)
         engine = created
@@ -288,17 +290,29 @@ object GuardEnforcer {
         val repo = ServiceLocator.repository
         val policy = repo.cachedPolicy()
         val usage = UsageTracker.snapshot(appContext ?: return Decision(false), policy)
-        return PolicyEvaluator.evaluate(
+        val passUntil = repo.passUntil(pkg)
+        val globalPassUntil = repo.passUntil(GLOBAL_PASS)
+        val nowMillis = System.currentTimeMillis()
+        val decision = PolicyEvaluator.evaluate(
             policy = policy,
             usage = usage,
             pkg = pkg,
             now = LocalDateTime.now(),
             // 单应用放行：只影响这一个应用（禁用/封禁也能用密码打开）
-            passUntilMillis = repo.passUntil(pkg),
-            nowMillis = System.currentTimeMillis(),
+            passUntilMillis = passUntil,
+            nowMillis = nowMillis,
             // 全局放行：额度用完时答题换来的整机时间，但打不开家长禁用/封禁的应用
-            globalPassUntilMillis = repo.passUntil(GLOBAL_PASS),
+            globalPassUntilMillis = globalPassUntil,
         )
+        // 诊断：额度已用完却没拦，只可能是「放行」还在有效期内，把依据打出来
+        if (!decision.blocked && decision.remainingMinutes <= 0 && policy.dailyLimitMinutes > 0) {
+            Log.i(
+                TAG,
+                "额度用完但放行中 pkg=$pkg 已用=${usage.totalMinutes} 限额=${policy.dailyLimitMinutes} " +
+                    "单应用放行剩余=${(passUntil - nowMillis) / 1000}s 全局放行剩余=${(globalPassUntil - nowMillis) / 1000}s",
+            )
+        }
+        return decision
     }
 
     suspend fun handleForeground(pkg: String) {
@@ -325,7 +339,7 @@ object GuardEnforcer {
         val policyDone = android.os.SystemClock.elapsedRealtime()
         val decision = evaluate(pkg)
         val evalDone = android.os.SystemClock.elapsedRealtime()
-        Log.i(TAG, "前台=$pkg blocked=${decision.blocked} reason=${decision.reason}")
+        Log.i(TAG, "前台=$pkg blocked=${decision.blocked} reason=${decision.reason} 剩余=${decision.remainingMinutes}")
         // 只有明显异常时才打，避免刷屏；用来定位「事件到了但判定拖了几秒」
         if (evalDone - startedAt > 200) {
             Log.w(

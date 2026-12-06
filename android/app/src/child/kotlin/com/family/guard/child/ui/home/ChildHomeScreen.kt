@@ -183,6 +183,17 @@ private fun ContentList(
                             )
                         }
                     }
+                    // 两套时间分开展示：总使用（直观）与计入额度的有效使用（判定依据）
+                    Text(
+                        text = stringResource(
+                            R.string.child_total_usage,
+                            minutesText(state.totalMinutes),
+                            minutesText(state.usedMinutes),
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
                     Spacer(Modifier.height(12.dp))
                     LinearProgressIndicator(
                         progress = {

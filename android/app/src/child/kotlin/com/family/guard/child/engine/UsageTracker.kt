@@ -25,6 +25,7 @@ object UsageTracker {
     private const val CACHE_TTL_MS = 30_000L
     @Volatile private var cachedAt = 0L
     @Volatile private var cached: UsageSnapshot? = null
+    @Volatile private var lastPolicy: Policy? = null
 
     private val refreshScope = kotlinx.coroutines.CoroutineScope(
         kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO,
@@ -39,17 +40,22 @@ object UsageTracker {
      * 缓存过期也**先把旧值返回**，后台线程去刷新，判定路径永远不等这条查询。
      */
     fun snapshot(context: Context, policy: Policy? = null): UsageSnapshot {
+        // 没传策略的调用方（启动预热、后台同步）也必须用同一套统计窗口：
+        // 曾经预热时 policy=null → 窗口从零点算起，把宵禁时段的使用也算进去，
+        // 刚启动的几秒判定「额度用完」，30 秒后按 07:00 起算又变回「没用完」，拦截忽有忽无。
+        policy?.let { lastPolicy = it }
+        val effectivePolicy = policy ?: lastPolicy
         val now = System.currentTimeMillis()
         val value = cached
         if (value != null) {
-            if (now - cachedAt >= CACHE_TTL_MS) refreshAsync(context, policy)
+            if (now - cachedAt >= CACHE_TTL_MS) refreshAsync(context, effectivePolicy)
             return value
         }
         // 进程刚起来、还没有任何缓存：也**不能**同步算。
         // queryEvents 冷查询实测能到 3 秒，而这一枪正好打在「孩子点开应用」那一刻。
         // 先返回 0（宵禁/禁用/封禁/系统保护这些判定不依赖用量，照常生效），
         // 后台算完的真实值下一个 tick 就用上了 —— 最多额度晚几十秒生效。
-        refreshAsync(context, policy)
+        refreshAsync(context, effectivePolicy)
         return UsageSnapshot(java.time.LocalDate.now().toString(), 0, emptyMap())
     }
 
@@ -63,7 +69,10 @@ object UsageTracker {
         refreshScope.launch {
             try {
                 val app = context.applicationContext
-                val fresh = computeSnapshot(app, policy)
+                // 调用方没给策略（如启动预热）时自己取一次：统计窗口必须和判定用的一致
+                val effective = policy ?: lastPolicy
+                    ?: runCatching { com.family.guard.di.ServiceLocator.repository.cachedPolicy() }.getOrNull()
+                val fresh = computeSnapshot(app, effective)
                 cached = fresh
                 cachedAt = System.currentTimeMillis()
             } catch (t: Throwable) {
@@ -85,8 +94,10 @@ object UsageTracker {
         if (end <= start) {
             return UsageSnapshot(now.toLocalDate().toString(), 0, emptyMap())
         }
-        val perApp = aggregate(context, start, end)
-        return UsageSnapshot(now.toLocalDate().toString(), perApp.values.sum(), perApp)
+        // 一次事件扫描同时算两套时间：有效（计入额度，从 start 起算）与总时间（从零点起算）
+        val dayStart = now.toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()
+        val (perApp, totalAll) = aggregate(context, dayStart, end, start)
+        return UsageSnapshot(now.toLocalDate().toString(), perApp.values.sum(), perApp, totalAll)
     }
 
     /**
@@ -201,17 +212,29 @@ object UsageTracker {
         }
     }
 
-    private fun aggregate(context: Context, start: Long, end: Long): Map<String, Int> {
+    /**
+     * 扫描 [from, end) 的前台事件，返回 (额度窗口内各应用分钟数, 当天总分钟数)。
+     * [limitFrom] 是额度窗口的起点；每段前台时间只把 >= limitFrom 的部分计入额度，整段都计入总时间。
+     */
+    private fun aggregate(context: Context, from: Long, end: Long, limitFrom: Long): Pair<Map<String, Int>, Int> {
         val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val totals = mutableMapOf<String, Long>()
+        var totalAll = 0L
         val events = try {
-            usm.queryEvents(start, end)
+            usm.queryEvents(from, end)
         } catch (t: Throwable) {
-            return emptyMap()
+            return emptyMap<String, Int>() to 0
         }
         val event = UsageEvents.Event()
         var current: String? = null
-        var since = start
+        var since = from
+        // 结算一段前台时间：整段记入总时间，额度只记 limitFrom 之后的部分
+        fun settle(pkg: String, fromMs: Long, toMs: Long) {
+            if (toMs <= fromMs) return
+            totalAll += toMs - fromMs
+            val limited = maxOf(fromMs, limitFrom)
+            if (toMs > limited) totals[pkg] = (totals[pkg] ?: 0L) + (toMs - limited)
+        }
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
             val resumed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -226,27 +249,36 @@ object UsageTracker {
                 @Suppress("DEPRECATION")
                 event.eventType == UsageEvents.Event.MOVE_TO_BACKGROUND
             }
+            // 本应用自己的界面（拦截页、答题页）不算孩子的使用时间：
+            // 否则孩子盯着拦截页的每一分钟都在扣自己的额度。它出现时把上一个应用的时间结清即可。
+            if (event.packageName == context.packageName) {
+                val pkg = current
+                if (resumed && pkg != null) {
+                    settle(pkg, since, event.timeStamp)
+                    current = null
+                }
+                continue
+            }
             when {
                 resumed -> {
                     val previous = current
                     if (previous != null && previous != event.packageName && event.timeStamp >= since) {
-                        totals[previous] = (totals[previous] ?: 0L) + (event.timeStamp - since)
+                        settle(previous, since, event.timeStamp)
                     }
                     current = event.packageName
                     since = event.timeStamp
                 }
                 paused && event.packageName == current && event.timeStamp >= since -> {
-                    totals[event.packageName] = (totals[event.packageName] ?: 0L) + (event.timeStamp - since)
+                    settle(event.packageName, since, event.timeStamp)
                     current = null
                     since = event.timeStamp
                 }
             }
         }
         val last = current
-        if (last != null && end > since) {
-            totals[last] = (totals[last] ?: 0L) + (end - since)
-        }
-        return totals.mapValues { (_, ms) -> (ms / 60_000L).toInt() }
-            .filterValues { it > 0 }
+        if (last != null && end > since) settle(last, since, end)
+        val perApp: Map<String, Int> = totals.mapValues { (_, ms) -> (ms / 60_000L).toInt() }.filterValues { it > 0 }
+        val totalAllMinutes: Int = (totalAll / 60_000L).toInt()
+        return Pair(perApp, totalAllMinutes)
     }
 }

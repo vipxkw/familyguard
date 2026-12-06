@@ -246,6 +246,9 @@ class GuardRepository(
 
     suspend fun saveLocalUsage(items: List<UsageItemDto>) {
         val date = LocalDate.now().toString()
+        // 整天替换而不是逐行合并：否则已不再计入的应用（本应用自身、夜里时段）会留着旧分钟数，
+        // 首页「有效使用」把它们也加进去，数字只增不减
+        db.usageDao().deleteByDate(date)
         db.usageDao().upsertAll(
             items.map { UsageEntity(date, it.pkg, it.label, it.minutes) }
         )

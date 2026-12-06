@@ -39,6 +39,10 @@ interface UsageDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(items: List<UsageEntity>)
 
+    /** 某天的用量整体替换：不再上报的应用（如已排除的本应用自身）不能留着旧数据。 */
+    @Query("DELETE FROM usage_logs WHERE date = :date")
+    suspend fun deleteByDate(date: String)
+
     @Query("DELETE FROM usage_logs WHERE date < :before")
     suspend fun prune(before: String)
 }

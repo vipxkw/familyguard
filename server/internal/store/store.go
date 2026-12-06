@@ -679,6 +679,11 @@ func (s *Store) ReportUsage(deviceID string, rep model.UsageReport) error {
 		query = `INSERT INTO usage_logs(device_id,date,pkg,label,minutes) VALUES(?,?,?,?,?)
 			ON DUPLICATE KEY UPDATE minutes = VALUES(minutes), label = VALUES(label)`
 	}
+	// 当天用量整体替换：受控端只上报当前仍计入额度的应用，逐行合并会让不再计入的行
+	//（如已排除的本应用自身、宵禁时段）留着旧分钟数，控制台合计只增不减
+	if _, err := tx.Exec(`DELETE FROM usage_logs WHERE device_id = ? AND date = ?`, deviceID, rep.Date); err != nil {
+		return err
+	}
 	for _, it := range rep.Items {
 		if it.Package == "" {
 			continue

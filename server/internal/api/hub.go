@@ -125,6 +125,7 @@ func (s *Server) handleDeviceSocket(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
+	_ = s.Store.TouchDevice(dev.ID, dev.Battery)
 	handleSocket(s, w, r, dev)
 }
 

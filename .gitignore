@@ -32,3 +32,6 @@ server/config.json.lock
 # 不能写成 `data/`，否则会把 app 的 com/.../guard/data 包一起忽略掉
 /data/
 Thumbs.db
+
+# Kotlin compiler error logs (local build artifacts)
+android/.kotlin/

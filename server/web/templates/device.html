@@ -321,6 +321,9 @@
   <div data-panel="usage" class="mt-4 grid gap-4 lg:grid-cols-2 {{if ne .Tab "usage"}}hidden{{end}}">
     <section class="card card-pad">
       <h2 class="text-base font-semibold">今日应用用量 · {{.Today}}</h2>
+      {{if .TotalUsage}}
+      <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">总使用 {{.TotalUsage}}（含桌面，自零点起）；下方为计入每日额度的有效使用</p>
+      {{end}}
       {{if not .Usage}}
       <p class="mt-6 text-sm text-slate-500 dark:text-slate-400">今天还没有用量数据，设备联网后会自动上报。</p>
       {{else}}

@@ -65,19 +65,21 @@ type QuizQuestion struct {
 }
 
 type Device struct {
-	ID        string `json:"id"`
-	UserID    int64  `json:"-"`
-	Name      string `json:"name"`
-	Model     string `json:"model"`
-	SDK       int    `json:"sdk"`
-	LastSeen  int64  `json:"lastSeen"`
-	Battery   int    `json:"battery"`
-	Online    bool   `json:"online"`
-	Created   int64  `json:"createdAt"`
-	ChildName string `json:"childName"`
-	Age       int    `json:"age"`
-	Grade     int    `json:"grade"` // 1-12，对应一年级到高三
-	Onboarded bool   `json:"onboarded"`
+	ID       string `json:"id"`
+	UserID   int64  `json:"-"`
+	Name     string `json:"name"`
+	Model    string `json:"model"`
+	SDK      int    `json:"sdk"`
+	LastSeen int64  `json:"lastSeen"`
+	Battery  int    `json:"battery"`
+	// 当天总使用时间（分钟，自零点起、含桌面），由受控端随用量上报；0 表示旧版受控端未上报
+	TotalMinutes int    `json:"totalMinutes"`
+	Online       bool   `json:"online"`
+	Created      int64  `json:"createdAt"`
+	ChildName    string `json:"childName"`
+	Age          int    `json:"age"`
+	Grade        int    `json:"grade"` // 1-12，对应一年级到高三
+	Onboarded    bool   `json:"onboarded"`
 
 	// 孩子端 APK 在本机的首次安装时间（PackageManager.firstInstallTime）
 	AppInstalledAt int64 `json:"appInstalledAt"`
@@ -127,9 +129,10 @@ type UsageItem struct {
 }
 
 type UsageReport struct {
-	Date    string      `json:"date"`
-	Battery int         `json:"battery"`
-	Items   []UsageItem `json:"items"`
+	Date         string      `json:"date"`
+	Battery      int         `json:"battery"`
+	Items        []UsageItem `json:"items"`
+	TotalMinutes int         `json:"totalMinutes"` // 当天总使用时间，与计入额度的 items 分开
 }
 
 type Event struct {

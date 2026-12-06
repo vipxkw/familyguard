@@ -252,6 +252,9 @@ func (s *Server) withDevice(next func(http.ResponseWriter, *http.Request, model.
 			writeError(w, http.StatusUnauthorized, "设备未配对")
 			return
 		}
+		// 每个受控端请求都算一次「在线」：之前只有每 5 分钟的用量上报才刷新 last_seen，
+		// 而在线判定是 3 分钟内有心跳，于是控制台每 5 分钟里有 2 分钟显示「离线」。
+		_ = s.Store.TouchDevice(dev.ID, dev.Battery)
 		next(w, r, dev)
 	}
 }

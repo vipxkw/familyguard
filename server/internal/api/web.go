@@ -136,6 +136,14 @@ func LoadTemplates(site, dir string) *Templates {
 	return &Templates{tpl: tpl, site: fallbackSite(site)}
 }
 
+// totalUsageText：旧版受控端不上报总时间（为 0）时返回空串，模板据此不显示这一行。
+func totalUsageText(m int) string {
+	if m <= 0 {
+		return ""
+	}
+	return humanMinutes(m)
+}
+
 func humanMinutes(m int) string {
 	if m <= 0 {
 		return "0 分钟"
@@ -195,15 +203,17 @@ type pageData struct {
 	Events        []eventView
 	QuestionsJSON string
 	Today         string
-	PinSet        bool
-	Audit         []store.AuditEntry
-	Installed     bool
-	LoggedIn      bool
-	InstalledAt   int64
-	Apps          []model.InstalledApp
-	GradeLabel    string
-	BankCount     int
-	Locked        bool
+	// 当天总使用时间文本（与计入额度的用量分开）
+	TotalUsage  string
+	PinSet      bool
+	Audit       []store.AuditEntry
+	Installed   bool
+	LoggedIn    bool
+	InstalledAt int64
+	Apps        []model.InstalledApp
+	GradeLabel  string
+	BankCount   int
+	Locked      bool
 
 	// 设备详情页的标签与分页状态
 	Tab          string
@@ -492,6 +502,7 @@ func (s *Server) pageDevice(w http.ResponseWriter, r *http.Request, uid int64) {
 		User:          name,
 		Device:        dev,
 		Policy:        policy,
+		TotalUsage:    totalUsageText(dev.TotalMinutes),
 		Usage:         usage,
 		Totals:        totalViews,
 		Events:        evsPaged,

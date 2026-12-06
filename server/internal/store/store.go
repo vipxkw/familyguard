@@ -208,6 +208,8 @@ func (s *Store) migrate() error {
 		{"app_installed_at", "BIGINT NOT NULL DEFAULT 0"},
 		// 安装标识：重装/解绑再绑时用同一台设备，避免控制端出现重复设备
 		{"install_id", "VARCHAR(64) NOT NULL DEFAULT ''"},
+		// 当天总使用时间（分钟）：受控端上报，和计入额度的用量分开显示
+		{"total_minutes", "INT NOT NULL DEFAULT 0"},
 	} {
 		if err := s.ensureColumn("devices", col.name, col.ddl); err != nil {
 			return err
@@ -463,7 +465,7 @@ func (s *Store) CreateDevice(userID int64, name, modelName string, sdk int) (mod
 // 而不是每次都在列表里多出一台。
 func (s *Store) DeviceByInstall(userID int64, installID string) (model.Device, error) {
 	return s.scanDevice(s.db.QueryRow(`SELECT id,user_id,name,model,sdk,last_seen,battery,created_at,
-		child_name,age,grade,onboarded,app_installed_at FROM devices
+		child_name,age,grade,onboarded,app_installed_at,total_minutes FROM devices
 		WHERE user_id = ? AND install_id = ? ORDER BY created_at DESC LIMIT 1`, userID, installID))
 }
 
@@ -486,19 +488,19 @@ func (s *Store) SetInstallID(devID, installID string) error {
 
 func (s *Store) DeviceByToken(token string) (model.Device, error) {
 	return s.scanDevice(s.db.QueryRow(`SELECT id,user_id,name,model,sdk,last_seen,battery,created_at,
-		child_name,age,grade,onboarded,app_installed_at FROM devices WHERE token = ?`, token))
+		child_name,age,grade,onboarded,app_installed_at,total_minutes FROM devices WHERE token = ?`, token))
 }
 
 func (s *Store) Device(id string) (model.Device, error) {
 	return s.scanDevice(s.db.QueryRow(`SELECT id,user_id,name,model,sdk,last_seen,battery,created_at,
-		child_name,age,grade,onboarded,app_installed_at FROM devices WHERE id = ?`, id))
+		child_name,age,grade,onboarded,app_installed_at,total_minutes FROM devices WHERE id = ?`, id))
 }
 
 func (s *Store) scanDevice(row *sql.Row) (model.Device, error) {
 	var d model.Device
 	var onboarded int
 	err := row.Scan(&d.ID, &d.UserID, &d.Name, &d.Model, &d.SDK, &d.LastSeen, &d.Battery, &d.Created,
-		&d.ChildName, &d.Age, &d.Grade, &onboarded, &d.AppInstalledAt)
+		&d.ChildName, &d.Age, &d.Grade, &onboarded, &d.AppInstalledAt, &d.TotalMinutes)
 	if err != nil {
 		return model.Device{}, ErrNotFound
 	}
@@ -509,7 +511,7 @@ func (s *Store) scanDevice(row *sql.Row) (model.Device, error) {
 
 func (s *Store) ListDevices(userID int64) ([]model.Device, error) {
 	rows, err := s.db.Query(`SELECT id,user_id,name,model,sdk,last_seen,battery,created_at,
-		child_name,age,grade,onboarded,app_installed_at FROM devices WHERE user_id = ? ORDER BY created_at DESC`, userID)
+		child_name,age,grade,onboarded,app_installed_at,total_minutes FROM devices WHERE user_id = ? ORDER BY created_at DESC`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -519,7 +521,7 @@ func (s *Store) ListDevices(userID int64) ([]model.Device, error) {
 		var d model.Device
 		var onboarded int
 		if err := rows.Scan(&d.ID, &d.UserID, &d.Name, &d.Model, &d.SDK, &d.LastSeen, &d.Battery, &d.Created,
-			&d.ChildName, &d.Age, &d.Grade, &onboarded, &d.AppInstalledAt); err != nil {
+			&d.ChildName, &d.Age, &d.Grade, &onboarded, &d.AppInstalledAt, &d.TotalMinutes); err != nil {
 			return nil, err
 		}
 		d.Onboarded = onboarded == 1
@@ -682,6 +684,12 @@ func (s *Store) ReportUsage(deviceID string, rep model.UsageReport) error {
 			continue
 		}
 		if _, err := tx.Exec(query, deviceID, rep.Date, it.Package, it.Label, it.Minutes); err != nil {
+			return err
+		}
+	}
+	// 总使用时间：旧版受控端不带这个字段（为 0），不要用它把已有数据清掉
+	if rep.TotalMinutes > 0 {
+		if _, err := tx.Exec(`UPDATE devices SET total_minutes = ? WHERE id = ?`, rep.TotalMinutes, deviceID); err != nil {
 			return err
 		}
 	}

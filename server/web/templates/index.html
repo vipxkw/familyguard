@@ -6,7 +6,7 @@
   <div class="page-head">
     <div>
       <h1 class="page-title">设备</h1>
-      <p class="page-desc">共 {{len .Devices}} 台设备在线受控{{if .InstalledAt}} · 服务安装于 {{datetime .InstalledAt}}{{end}}</p>
+      <p class="page-desc">共 {{len .Devices}} 台设备在线受控{{if .InstalledAt}} · 服务安装于 {{datetime .InstalledAt}}{{end}} · 服务端 v{{.Version}}</p>
     </div>
     <div class="page-actions">
       <div class="card flex items-stretch overflow-hidden" style="padding:0">

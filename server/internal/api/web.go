@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"familyguard/server/internal/config"
 	"familyguard/server/internal/model"
 	"familyguard/server/internal/store"
 )
@@ -210,6 +211,7 @@ type pageData struct {
 	Installed   bool
 	LoggedIn    bool
 	InstalledAt int64
+	Version     string
 	Apps        []model.InstalledApp
 	GradeLabel  string
 	BankCount   int
@@ -370,6 +372,7 @@ func (s *Server) pageConsole(w http.ResponseWriter, r *http.Request, uid int64) 
 		Installed:   true,
 		LoggedIn:    true,
 		InstalledAt: s.Config.InstalledAt,
+		Version:     config.Version,
 	}
 	if err := s.Templates.tpl.ExecuteTemplate(w, "index.html", data); err != nil {
 		http.Error(w, err.Error(), 500)

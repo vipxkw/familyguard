@@ -9,6 +9,10 @@ import (
 	"path/filepath"
 )
 
+// Version 服务端版本号，显示在控制台标题下方与 /healthz。
+// 规则：修复问题加最后一位（1.0.x），新增功能加第二位（1.x.0），大版本发布才动第一位。
+const Version = "1.1.0"
+
 type MySQL struct {
 	Host     string `json:"host"`
 	Port     int    `json:"port"`

@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"familyguard/server/internal/config"
 	"net/http"
 )
 
@@ -13,5 +14,6 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		"status":    "ok",
 		"installed": s.Config.Installed,
 		"driver":    s.Config.DriverName(),
+		"version":   config.Version,
 	})
 }

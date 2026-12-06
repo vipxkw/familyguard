@@ -35,3 +35,6 @@ Thumbs.db
 
 # Kotlin compiler error logs (local build artifacts)
 android/.kotlin/
+
+# 服务端 Docker 构建用的打包产物，不进仓库
+server/*.zip

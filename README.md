@@ -18,6 +18,50 @@ FamilyGuard is a self-hosted parental control system: a Go server with a web con
 - **操作审计**：登录、安装、策略修改、远程指令、设备配对均有记录。
 - **离线管控**：策略与用量保存在本地，判定全部在设备上完成，联网后补报用量与事件。
 
+## 界面预览
+
+### 网页控制台
+
+设备列表实时显示每台设备的在线状态、今日用量和电量，无需刷新页面：
+
+![网页控制台 · 设备](docs/screenshots/web-devices.png)
+
+题库按年级、学科维护，支持单题录入和 JSON / CSV 批量导入；覆盖矩阵一眼看出各年级各学科的题量缺口：
+
+![网页控制台 · 题库](docs/screenshots/web-questions.png)
+
+![网页控制台 · 覆盖矩阵](docs/screenshots/web-coverage.png)
+
+上传 APK 或填写下载地址即可发布新版本，客户端启动时自动检查更新；登录、策略修改、远程指令等操作都有记录：
+
+![网页控制台 · App 版本](docs/screenshots/web-app-versions.png)
+
+![网页控制台 · 操作日志](docs/screenshots/web-audit.png)
+
+登录前的官网落地页：
+
+![网页控制台 · 官网](docs/screenshots/web-landing.png)
+
+### 家长端（Android）
+
+| 我的设备 | 设备详情 |
+| --- | --- |
+| <img src="docs/screenshots/parent-devices.jpg" width="300" alt="家长端 · 我的设备"> | <img src="docs/screenshots/parent-detail.jpg" width="300" alt="家长端 · 设备详情"> |
+
+### 孩子端（Android）
+
+时间用完后的拦截页，可以输入管控密码临时放行，或答题换取奖励时间：
+
+<img src="docs/screenshots/child-lock-quiz.jpg" width="300" alt="孩子端 · 拦截页">
+
+答题页一屏一题，不用来回滑动：
+
+<img src="docs/screenshots/child-quiz.jpg" width="300" alt="孩子端 · 答题页">
+
+系统设置与应用安装器受家长保护，只能用密码打开：
+
+<img src="docs/screenshots/child-lock-system.jpg" width="300" alt="孩子端 · 系统保护">
+
 ## 架构
 
 ```
